@@ -165,6 +165,18 @@ func (s *VMs) Delete(ctx context.Context, id string) error {
 	return s.c.remove(ctx, vm(id))
 }
 
+// DeleteAfterDisks is Delete for a caller that deletes the VM's disks at the
+// same time: while disks hold it up, it tries again for about two minutes.
+func (s *VMs) DeleteAfterDisks(ctx context.Context, id string) error {
+	const tries = 40
+	for i := 1; ; i++ {
+		err := s.Delete(ctx, id)
+		if !IsHoldingDisks(err) || i == tries || s.c.sleep(ctx, s.c.cfg.PollInterval) != nil {
+			return err
+		}
+	}
+}
+
 // IsHoldingDisks reports whether a VM was not deleted because the data of a
 // disk would be lost with it.
 func IsHoldingDisks(err error) bool {

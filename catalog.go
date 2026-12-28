@@ -26,6 +26,9 @@ type MachineType struct {
 	FormerIDs []string `json:"merged_ids"`
 }
 
+// Is reports whether a VM's machine type id is this type.
+func (t *MachineType) Is(id string) bool { return t.ID == id || slices.Contains(t.FormerIDs, id) }
+
 // Image is one version of an operating system that a VM can be created from.
 type Image struct {
 	ID           string // what VMCreate takes
@@ -65,7 +68,7 @@ func (s *Catalog) MachineTypeByName(ctx context.Context, name string) (*MachineT
 
 // MachineTypeByID finds a type by its id, or one it had before.
 func (s *Catalog) MachineTypeByID(ctx context.Context, id string) (*MachineType, error) {
-	return s.machineType(ctx, id, func(t MachineType) bool { return t.ID == id || slices.Contains(t.FormerIDs, id) })
+	return s.machineType(ctx, id, func(t MachineType) bool { return t.Is(id) })
 }
 
 func (s *Catalog) machineType(ctx context.Context, wanted string, match func(MachineType) bool) (*MachineType, error) {

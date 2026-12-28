@@ -128,7 +128,12 @@ func TestVMHoldsTheDataOfADetachedDisk(t *testing.T) {
 	if err := c.VMs.Delete(ctx, v.ID); !datadack.IsHoldingDisks(err) {
 		t.Errorf("%v", err)
 	}
-	if err := errors.Join(c.Disks.Delete(ctx, d.ID), c.VMs.Delete(ctx, v.ID)); err != nil {
+	if err := c.VMs.DeleteAfterDisks(ctx, v.ID); !datadack.IsHoldingDisks(err) {
+		t.Errorf("it should give up in the end: %v", err)
+	}
+	done := make(chan error)
+	go func() { done <- c.VMs.DeleteAfterDisks(ctx, v.ID) }()
+	if err := errors.Join(c.Disks.Delete(ctx, d.ID), <-done); err != nil {
 		t.Error(err)
 	}
 }
