@@ -17,8 +17,8 @@ vpc, err := client.VPCs.Create(ctx, datadack.VPCCreate{
 vpc, err = client.VPCs.WaitAvailable(ctx, vpc.ID)
 ```
 
-It covers availability zones, VPCs, subnets, and security groups with their
-rules. `Client.Do` reaches any other route.
+It covers availability zones, VPCs, subnets, security groups with their rules,
+SSH keys, static IPs, disks, VMs, machine types and images. `Client.Do` reaches any other route.
 
 ## Good to know
 
@@ -27,7 +27,10 @@ rules. `Client.Do` reaches any other route.
 - **`IsNotFound` checks more than the status.** Some routes also answer 404 when
   reading failed. Never treat a bare 404 as a deletion.
 - **`IsUnsure`** says that a failed write may have taken effect.
-- **Deleting a VPC deletes what is in it.** `VPCs.Contents` lists that first.
+- **Deleting a VPC deletes what is in it, and deleting a VM its snapshots.**
+  `Contents` lists that first.
+- **VMs are billed monthly.** An hourly VM cannot be deleted before its billing
+  month ends, so the SDK does not create them.
 
 ## Testing your own code
 

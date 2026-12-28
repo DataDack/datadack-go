@@ -5,3 +5,6 @@
 - First version: sign-in with an access key or a signing key, safe retries,
   waiting, availability zones, VPCs, subnets, security groups and their rules.
 - `datadacktest`, a DataDack API in memory for tests.
+- SSH keys, static IPs, disks, VMs, machine types and images.
+- A write that is not safe to repeat no longer carries an `Idempotency-Key`. Go's
+  HTTP client repeats such a request by itself when the connection drops.

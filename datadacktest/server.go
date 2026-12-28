@@ -61,6 +61,7 @@ type Server struct {
 	answers  map[string]answer            // by idempotency key
 	faults   []*Fault
 	requests []string
+	usedKeys map[string]bool // SSH keys the account ever had
 	looks    int
 	fails    string
 }
@@ -77,9 +78,10 @@ type answer struct {
 // take in this form fails the test.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{t: t, looks: 1, answers: map[string]answer{},
+	s := &Server{t: t, looks: 1, answers: map[string]answer{}, usedKeys: map[string]bool{},
 		accounts: []Object{{"id": AccountID, "name": "Test"}},
-		objects:  map[string]map[string]Object{"vpc": {}, "subnet": {}, "group": {}, "rule": {}, "table": {}, "router": {}, "vm": {}}}
+		objects: map[string]map[string]Object{"vpc": {}, "subnet": {}, "group": {}, "rule": {}, "table": {}, "router": {},
+			"vm": {}, "key": {}, "ip": {}, "disk": {}, "snapshot": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
 	s.URL = h.URL
@@ -130,7 +132,8 @@ func (s *Server) Requests() []string {
 }
 
 // All returns copies of the stored resources of a kind: vpc, subnet, group,
-// rule, table, router or vm.
+// rule, table, router, vm, key, ip, disk or snapshot. Boot disks are disks with
+// "is_boot".
 func (s *Server) All(kind string) []Object {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -239,7 +242,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func write(w http.ResponseWriter, a answer, code ...string) {
 	c := strings.Join(code, "")
 	if c == "" && a.status >= 400 {
-		c = map[int]string{400: "BadRequest", 401: "Unauthorized", 403: "Forbidden", 404: "NotFound", 409: "Conflict"}[a.status]
+		c = map[int]string{400: "BadRequest", 500: "InternalError", 401: "Unauthorized", 403: "Forbidden", 404: "NotFound", 409: "Conflict"}[a.status]
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(a.status)
@@ -362,6 +365,9 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		delete(s.objects["rule"], seg[4])
 		return ok(nil)
 	}
+	if a := s.compute(r, seg, is, body); a != nil {
+		return *a
+	}
 	s.t.Errorf("datadacktest has no route %s %s", r.Method, r.URL.Path)
 	return answer{status: 501, message: "not in this fake"}
 }
@@ -378,6 +384,9 @@ func (s *Server) list(r *http.Request, kind string) answer {
 	for _, id := range slices.Sorted(maps.Keys(s.objects[kind])) {
 		o := s.objects[kind][id]
 		if vpc := q.Get("vpc_id"); vpc != "" && o["vpc_id"] != vpc {
+			continue
+		}
+		if vm := q.Get("instance_id"); vm != "" && o["instance_id"] != vm {
 			continue
 		}
 		if kind == "group" {
@@ -458,8 +467,9 @@ func (s *Server) readNetwork(kind, name, id string) answer {
 
 func public(o Object) Object {
 	o = maps.Clone(o)
-	delete(o, "left")
-	delete(o, "fails")
+	for _, internal := range []string{"left", "fails", "groups", "held_by"} {
+		delete(o, internal)
+	}
 	return o
 }
 
@@ -665,6 +675,11 @@ func (s *Server) deleteGroup(id string) answer {
 	}
 	if o["is_default"] == true {
 		return inUse("default security groups cannot be deleted")
+	}
+	for _, v := range s.objects["vm"] {
+		if groups, _ := v["groups"].([]string); slices.Contains(groups, id) {
+			return inUse("DependencyViolation")
+		}
 	}
 	for _, r := range s.objects["rule"] {
 		if peer, _ := r["peer"].(Object); peer["security_group_id"] == id && r["security_group_id"] != id {

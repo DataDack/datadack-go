@@ -118,6 +118,27 @@ func TestWritesRetryOnlyWhenSafe(t *testing.T) {
 	}
 }
 
+// Go's HTTP client repeats a request by itself when it carries a retry key and
+// its connection drops. A write that is not safe to repeat must not carry one.
+func TestUnsafeWriteIsSentOnceWhenTheConnectionDrops(t *testing.T) {
+	var sent atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			sent.Add(1)
+			panic(http.ErrAbortHandler)
+		}
+		_, _ = w.Write([]byte(`{"data":{}}`))
+	}))
+	defer s.Close()
+	c := client(t, s.URL)
+	if _, err := c.Do(ctx, Request{Method: "GET", Path: "/x"}); err != nil { // leaves a connection to reuse
+		t.Fatal(err)
+	}
+	if _, err := c.Do(ctx, Request{Method: "POST", Path: "/x", Write: true}); !IsUnsure(err) || sent.Load() != 1 {
+		t.Errorf("sent %d times, %v", sent.Load(), err)
+	}
+}
+
 // A retry can arrive while the first attempt is still running. That conflict,
 // and no other, is waited out with the same key.
 func TestInFlightConflictIsWaitedOut(t *testing.T) {
