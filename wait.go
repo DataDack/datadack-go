@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Lifecycle states of a VPC and a subnet.
@@ -15,25 +16,39 @@ const (
 	StatusDeleting     = "deleting"
 )
 
+// More states of a VM.
+const (
+	StatusRunning  = "running"
+	StatusStarting = "starting"
+	StatusStopping = "stopping"
+	StatusStopped  = "stopped"
+)
+
 // state is what a waiter looks at.
 type state struct{ status, reason string }
 
 // waitAvailable looks at a resource until it is ready to use.
 func waitAvailable[T any](ctx context.Context, c *Client, kind, id string, get func(context.Context, string) (*T, error), read func(*T) state) (*T, error) {
+	return waitFor(ctx, c, kind, id, StatusAvailable, []string{StatusPending, StatusProvisioning}, get, read)
+}
+
+// waitFor looks at a resource until it reaches a state. Any state that is not
+// on the way there is an error.
+func waitFor[T any](ctx context.Context, c *Client, kind, id, want string, onTheWay []string, get func(context.Context, string) (*T, error), read func(*T) state) (*T, error) {
+	goal := "become " + want
 	for {
 		v, err := get(ctx, id)
 		if err != nil {
-			return nil, waited(ctx, err, kind, id, "become available")
+			return nil, waited(ctx, err, kind, id, goal)
 		}
-		switch s := read(v); s.status {
-		case StatusAvailable:
+		switch s := read(v); {
+		case s.status == want:
 			return v, nil
-		case StatusPending, StatusProvisioning:
-		default:
+		case !slices.Contains(onTheWay, s.status):
 			return v, &StateError{Resource: kind, ID: id, Status: s.status, Reason: s.reason}
 		}
 		if err := c.sleep(ctx, c.cfg.PollInterval); err != nil {
-			return v, waited(ctx, err, kind, id, "become available")
+			return v, waited(ctx, err, kind, id, goal)
 		}
 	}
 }

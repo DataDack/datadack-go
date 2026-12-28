@@ -72,6 +72,16 @@ type Client struct {
 	Subnets *Subnets
 	// SecurityGroups manages firewall groups and their rules.
 	SecurityGroups *SecurityGroups
+	// SSHKeys manages the public keys that VMs are created with.
+	SSHKeys *SSHKeys
+	// StaticIPs manages reserved public addresses.
+	StaticIPs *StaticIPs
+	// Disks manages data disks.
+	Disks *Disks
+	// VMs manages virtual machines.
+	VMs *VMs
+	// Catalog reads machine types and images.
+	Catalog *Catalog
 
 	cfg       Config
 	endpoint  string
@@ -112,6 +122,7 @@ func New(cfg Config) (*Client, error) {
 		},
 	}
 	c.Zones, c.VPCs, c.Subnets, c.SecurityGroups = &Zones{c: c}, &VPCs{c}, &Subnets{c}, &SecurityGroups{c}
+	c.SSHKeys, c.StaticIPs, c.Disks, c.VMs, c.Catalog = &SSHKeys{c}, &StaticIPs{c}, &Disks{c}, &VMs{c}, &Catalog{c: c}
 	return c, nil
 }
 
@@ -199,9 +210,9 @@ type Request struct {
 	Method, Path string
 	Body         []byte
 	Account      string
-	// Write: the call changes something. It carries IdempotencyKey, and is
-	// retried only when SafeToRetry says that repeating it changes nothing:
-	// the server honours the key, or the call has the same effect twice.
+	// Write: the call changes something. It is retried only when SafeToRetry
+	// says that repeating it changes nothing: the server honours the key, or
+	// the call has the same effect twice. Then it also gets an IdempotencyKey.
 	Write          bool
 	SafeToRetry    bool
 	IdempotencyKey string
@@ -229,7 +240,9 @@ type Response struct {
 // Do sends a request with the client's token, retrying where that is safe.
 // Use it for routes this library has no method for.
 func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
-	if r.Write && r.IdempotencyKey == "" {
+	// Only where the API honours it: Go's HTTP client itself repeats a request
+	// that carries this header when the connection drops.
+	if r.Write && r.SafeToRetry && r.IdempotencyKey == "" {
 		r.IdempotencyKey = "sdk-" + rand.Text()
 	}
 	canRetry := !r.Write || r.SafeToRetry
@@ -335,8 +348,8 @@ func call[T any](ctx context.Context, c *Client, method, path string, body any) 
 		return out, fmt.Errorf("%s %s: the answer could not be read: %w", method, path, err)
 	}
 	if env.Data == nil {
-		if method == http.MethodDelete {
-			return out, nil
+		if _, raw := any(out).(json.RawMessage); raw {
+			return out, nil // the caller expects nothing
 		}
 		return out, fmt.Errorf("%s %s: the answer was empty", method, path)
 	}

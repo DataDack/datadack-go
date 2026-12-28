@@ -76,7 +76,7 @@ func TestContentsLeavesOutWhatEveryVPCHas(t *testing.T) {
 	}
 	s.Put("group", datadacktest.Object{"vpc_id": v.ID, "name": "manual"})
 	s.Put("table", datadacktest.Object{"vpc_id": v.ID, "name": "extra", "is_main": false})
-	s.Put("vm", datadacktest.Object{"vpc_id": v.ID, "name": "web-1"})
+	s.Put("vm", datadacktest.Object{"vpc_id": v.ID, "name": "web-1", "status": "running"})
 	var kinds []string
 	for _, it := range must[[]datadack.Content](t)(c.VPCs.Contents(ctx, v.ID)) {
 		kinds = append(kinds, it.Kind+" "+it.Name)
