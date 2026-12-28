@@ -44,7 +44,7 @@ func network(t *testing.T, c *datadack.Client, ctx context.Context) *datadack.VP
 }
 
 func TestVPCLifecycle(t *testing.T) {
-	_, c, ctx := connect(t)
+	s, c, ctx := connect(t)
 	v := network(t, c, ctx)
 	if v.Status != datadack.StatusAvailable || v.Name != "shop" || !v.EnableDNS {
 		t.Errorf("%+v", v)
@@ -60,6 +60,11 @@ func TestVPCLifecycle(t *testing.T) {
 	}
 	if err := errors.Join(c.VPCs.Delete(ctx, v.ID), c.VPCs.WaitGone(ctx, v.ID), c.VPCs.Delete(ctx, v.ID)); err != nil {
 		t.Error("deleting twice is a success:", err)
+	}
+	for _, kind := range []string{"vpc", "group", "rule", "table", "router"} {
+		if left := s.All(kind); len(left) > 0 {
+			t.Errorf("the VPC left behind: %s %v", kind, left)
+		}
 	}
 }
 

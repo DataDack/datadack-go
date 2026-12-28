@@ -27,7 +27,8 @@ type Zones struct {
 	rows []Zone
 }
 
-// List returns every active zone. The answer is kept: zones rarely change.
+// List returns every active zone, ordered by code. The answer is kept, because
+// zones rarely change.
 func (z *Zones) List(ctx context.Context) ([]Zone, error) {
 	z.mu.Lock()
 	defer z.mu.Unlock()
@@ -36,6 +37,7 @@ func (z *Zones) List(ctx context.Context) ([]Zone, error) {
 		if err != nil {
 			return nil, err
 		}
+		slices.SortFunc(rows, func(a, b Zone) int { return strings.Compare(a.Code, b.Code) })
 		z.rows = rows
 	}
 	return slices.Clone(z.rows), nil

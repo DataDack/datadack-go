@@ -443,6 +443,9 @@ func (s *Server) readNetwork(kind, name, id string) answer {
 		if kind == "vpc" {
 			for _, k := range []string{"subnet", "group", "table", "router"} {
 				for _, c := range s.named(k, "vpc_id", id) {
+					for _, r := range s.rules(c["id"].(string)) {
+						delete(s.objects["rule"], r["id"].(string))
+					}
 					delete(s.objects[k], c["id"].(string))
 				}
 			}
