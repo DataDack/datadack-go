@@ -51,6 +51,11 @@ func (s *VPCs) Get(ctx context.Context, id string) (*VPC, error) {
 	return call[*VPC](ctx, s.c, http.MethodGet, vpcPath+"/"+url.PathEscape(id), nil)
 }
 
+// List reads the account's VPCs.
+func (s *VPCs) List(ctx context.Context) ([]VPC, error) {
+	return list[VPC](ctx, s.c, vpcPath, url.Values{})
+}
+
 // Create asks for a VPC. It is usable once WaitAvailable returns.
 func (s *VPCs) Create(ctx context.Context, in VPCCreate) (*VPC, error) {
 	out, err := call[struct {

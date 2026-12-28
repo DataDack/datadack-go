@@ -343,6 +343,33 @@ func call[T any](ctx context.Context, c *Client, method, path string, body any) 
 	return *env.Data, nil
 }
 
+// list reads every page of a listing.
+func list[T any](ctx context.Context, c *Client, path string, q url.Values) ([]T, error) {
+	account, err := c.Account(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q.Set("limit", "100") // the most the API gives at once
+	var out []T
+	for page := 1; ; page++ {
+		q.Set("page", strconv.Itoa(page))
+		resp, err := c.Do(ctx, Request{Method: http.MethodGet, Path: path + "?" + q.Encode(), Account: account})
+		if err != nil {
+			return nil, err
+		}
+		var env struct {
+			Data []T `json:"data"`
+		}
+		if err := json.Unmarshal(resp.Raw, &env); err != nil {
+			return nil, fmt.Errorf("GET %s: the answer could not be read: %w", path, err)
+		}
+		out = append(out, env.Data...)
+		if page >= resp.Meta.Pages || len(env.Data) == 0 {
+			return out, nil
+		}
+	}
+}
+
 // remove deletes one resource. One that is already gone is a success.
 func (c *Client) remove(ctx context.Context, path string) error {
 	_, err := call[json.RawMessage](ctx, c, http.MethodDelete, path, nil)

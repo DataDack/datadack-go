@@ -95,6 +95,11 @@ func (s *SecurityGroups) Get(ctx context.Context, id string) (*SecurityGroup, er
 	return call[*SecurityGroup](ctx, s.c, http.MethodGet, groupPath(id), nil)
 }
 
+// List reads the groups of a VPC, or of the whole account when vpcID is empty.
+func (s *SecurityGroups) List(ctx context.Context, vpcID string) ([]SecurityGroup, error) {
+	return list[SecurityGroup](ctx, s.c, securityGroupPath, inVPC(vpcID))
+}
+
 // Create makes a group. It is ready at once.
 func (s *SecurityGroups) Create(ctx context.Context, in SecurityGroupCreate) (*SecurityGroup, error) {
 	return call[*SecurityGroup](ctx, s.c, http.MethodPost, securityGroupPath, in)

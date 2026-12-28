@@ -3,6 +3,7 @@ package datadack_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -181,5 +182,26 @@ func TestAccountChoice(t *testing.T) {
 	s.SetAccounts(datadacktest.Object{"id": "a1", "name": "One"})
 	if got, err := c.Account(ctx); got != "a1" || err != nil {
 		t.Errorf("%q %v", got, err)
+	}
+}
+
+func TestListsReadEveryPage(t *testing.T) {
+	s, c, ctx := connect(t)
+	v := network(t, c, ctx)
+	for i := range 230 {
+		s.Put("subnet", datadacktest.Object{"vpc_id": v.ID, "name": fmt.Sprint("s", i)})
+	}
+	s.Put("subnet", datadacktest.Object{"vpc_id": "another", "name": "other"})
+	if n := len(must[[]datadack.Subnet](t)(c.Subnets.List(ctx, v.ID))); n != 230 {
+		t.Errorf("%d subnets of the VPC, want 230", n)
+	}
+	if n := len(must[[]datadack.Subnet](t)(c.Subnets.List(ctx, ""))); n != 231 {
+		t.Errorf("%d subnets in all, want 231", n)
+	}
+	if n := len(must[[]datadack.VPC](t)(c.VPCs.List(ctx))); n != 1 {
+		t.Errorf("%d VPCs", n)
+	}
+	if g := must[[]datadack.SecurityGroup](t)(c.SecurityGroups.List(ctx, v.ID)); len(g) != 1 || !g[0].IsDefault {
+		t.Errorf("%+v", g)
 	}
 }

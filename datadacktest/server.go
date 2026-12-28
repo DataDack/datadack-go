@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -69,6 +70,7 @@ type answer struct {
 	message string
 	data    any
 	request string
+	pages   int
 }
 
 // New starts a fake that ends with the test. A request the real API would not
@@ -242,7 +244,7 @@ func write(w http.ResponseWriter, a answer, code ...string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(a.status)
 	_ = json.NewEncoder(w).Encode(Object{"data": a.data, "meta": Object{
-		"success": a.status < 400, "message": a.message, "statusCode": a.status, "code": c, "traceId": "test-trace"}})
+		"success": a.status < 400, "message": a.message, "statusCode": a.status, "code": c, "traceId": "test-trace", "pages": a.pages}})
 }
 
 func ok(data any) answer              { return answer{status: 200, message: "OK", data: data} }
@@ -270,6 +272,13 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		return ok(s.accounts)
 	case is("GET", "platform/infra/availability-zones"):
 		return ok(zones())
+
+	case is("GET", "vpc/networks"):
+		return s.list(r, "vpc")
+	case is("GET", "vpc/subnets"):
+		return s.list(r, "subnet")
+	case is("GET", "vpc/securitygroups"):
+		return s.list(r, "group")
 
 	case is("POST", "vpc/networks"):
 		return s.createVPC(body)
@@ -355,6 +364,30 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 	}
 	s.t.Errorf("datadacktest has no route %s %s", r.Method, r.URL.Path)
 	return answer{status: 501, message: "not in this fake"}
+}
+
+// list answers one page.
+func (s *Server) list(r *http.Request, kind string) answer {
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	size, _ := strconv.Atoi(q.Get("limit"))
+	if page < 1 || size < 1 || size > 100 {
+		return bad("invalid page or limit")
+	}
+	rows := []Object{}
+	for _, id := range slices.Sorted(maps.Keys(s.objects[kind])) {
+		o := s.objects[kind][id]
+		if vpc := q.Get("vpc_id"); vpc != "" && o["vpc_id"] != vpc {
+			continue
+		}
+		if kind == "group" {
+			o = s.group(id)
+		}
+		rows = append(rows, public(o))
+	}
+	a := ok(rows[min((page-1)*size, len(rows)):min(page*size, len(rows))])
+	a.pages = (len(rows) + size - 1) / size
+	return a
 }
 
 func zones() []Object {

@@ -48,6 +48,18 @@ func (s *Subnets) Get(ctx context.Context, id string) (*Subnet, error) {
 	return call[*Subnet](ctx, s.c, http.MethodGet, subnetPath+"/"+url.PathEscape(id), nil)
 }
 
+// List reads the subnets of a VPC, or of the whole account when vpcID is empty.
+func (s *Subnets) List(ctx context.Context, vpcID string) ([]Subnet, error) {
+	return list[Subnet](ctx, s.c, subnetPath, inVPC(vpcID))
+}
+
+func inVPC(id string) url.Values {
+	if id == "" {
+		return url.Values{}
+	}
+	return url.Values{"vpc_id": {id}}
+}
+
 // Create asks for a subnet. It is usable once WaitAvailable returns.
 func (s *Subnets) Create(ctx context.Context, in SubnetCreate) (*Subnet, error) {
 	return call[*Subnet](ctx, s.c, http.MethodPost, subnetPath, in)
