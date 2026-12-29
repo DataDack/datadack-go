@@ -11,12 +11,6 @@ const staticIPPath = "/api/v1/vpc/staticips"
 // AttachedToVM is the kind of a static IP that is attached to a VM.
 const AttachedToVM = "instance"
 
-// Billing cycles.
-const (
-	BillingHourly  = "hourly"
-	BillingMonthly = "monthly"
-)
-
 // StaticIP is a public address that the account keeps until it is released.
 type StaticIP struct {
 	ID        string `json:"id"`

@@ -50,9 +50,15 @@ func TestHourlyVM(t *testing.T) {
 		if got := billing("vm", v.ID); got != cycle {
 			t.Errorf("billing is %v, want %s", got, cycle)
 		}
+		if got, err := c.BillingCycle(ctx, d.ID); err != nil || got != cycle {
+			t.Errorf("the disk's billing is %q %v, want %s", got, err, cycle)
+		}
 	}
 	if got := billing("disk", d.ID); got != "hourly" {
 		t.Errorf("the disk's billing is %v", got)
+	}
+	if got, err := c.BillingCycle(ctx, "0193b1c2-0000-7000-8000-000000000001"); err != nil || got != "" {
+		t.Errorf("something that is not billed: %q %v", got, err)
 	}
 	if err := c.VMs.SetBillingCycle(ctx, v.ID, "yearly"); err == nil {
 		t.Error("yearly billing was accepted")

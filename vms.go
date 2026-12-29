@@ -252,8 +252,7 @@ func (s *VMs) SetMachineType(ctx context.Context, id, machineTypeID string) (*VM
 // BillingMonthly, with the disks and static IPs attached to it. Moving to
 // monthly charges a month at once. Moving to hourly gives back what is left of
 // the month. It is no error when the VM has that billing already.
-//
-// The API does not say which billing a VM has.
+// Client.BillingCycle reads it.
 func (s *VMs) SetBillingCycle(ctx context.Context, id, cycle string) error {
 	_, err := call[json.RawMessage](ctx, s.c, http.MethodPost, vm(id)+"/billing-cycle", map[string]string{"billing_cycle": cycle})
 	var e *Error
