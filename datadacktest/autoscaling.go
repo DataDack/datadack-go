@@ -584,6 +584,9 @@ func (s *Server) autoscaling(r *http.Request, seg []string, is func(method, patt
 		if a := s.decode(body, &in); a != nil {
 			return a
 		}
+		if in.Version < 1 {
+			return do(bad("validation failed"))
+		}
 		next := maps.Clone(g)
 		next["launch_template_version"] = in.Version
 		if a := s.canLaunch(next); a != nil {

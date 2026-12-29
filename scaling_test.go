@@ -218,6 +218,14 @@ func TestLoadBalancer(t *testing.T) {
 	if got := must[[]string](t)(c.LoadBalancers.SecurityGroups(ctx, lb.ID)); !slices.Equal(got, []string{web.ID}) {
 		t.Errorf("%v", got)
 	}
+	s.Inject(datadacktest.Fault{Method: "DELETE", Path: "/api/v1/compute/loadbalancer/" + lb.ID + "/securitygroups", Lose: true})
+	if err := errors.Join(c.LoadBalancers.SetSecurityGroups(ctx, lb.ID, nil), c.LoadBalancers.SetSecurityGroups(ctx, lb.ID, []string{web.ID}),
+		c.LoadBalancers.SetSubnets(ctx, lb.ID, []string{second, sub}), c.LoadBalancers.SetSubnets(ctx, lb.ID, []string{sub})); err != nil {
+		t.Error(err)
+	}
+	if got := must[[]string](t)(c.LoadBalancers.Subnets(ctx, lb.ID)); !slices.Equal(got, []string{sub}) {
+		t.Errorf("%v", got)
+	}
 
 	group := func(name string) *datadack.TargetGroup {
 		return must[*datadack.TargetGroup](t)(c.TargetGroups.Create(ctx, datadack.TargetGroupCreate{Name: name, VPCID: v.ID, Port: 8080}))

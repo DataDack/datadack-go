@@ -317,7 +317,8 @@ func (s *AutoScaling) WaitForVMs(ctx context.Context, id string) error {
 
 // RefreshInput says how StartRefresh replaces a group's VMs.
 type RefreshInput struct {
-	// Version is the template version to launch. The group keeps it.
+	// Version is the number of the template version to launch, which the group
+	// keeps: LaunchDefault and LaunchLatest are refused.
 	Version int `json:"target_template_version"`
 	// MinHealthyPercent of the wanted VMs keep working meanwhile; 90 when 0.
 	MinHealthyPercent int `json:"min_healthy_percentage,omitempty"`

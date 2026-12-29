@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 )
 
 const (
@@ -171,6 +172,46 @@ func (s *LoadBalancers) AttachSecurityGroup(ctx context.Context, id, groupID str
 // the listeners.
 func (s *LoadBalancers) DetachSecurityGroup(ctx context.Context, id, groupID string) error {
 	return s.c.remove(ctx, loadBalancer(id)+"/securitygroups/"+url.PathEscape(groupID))
+}
+
+// SetSecurityGroups makes these the load balancer's security groups.
+func (s *LoadBalancers) SetSecurityGroups(ctx context.Context, id string, want []string) error {
+	return become(want, func() ([]string, error) { return s.SecurityGroups(ctx, id) },
+		func(g string) error { return s.AttachSecurityGroup(ctx, id, g) }, func(g string) error { return s.DetachSecurityGroup(ctx, id, g) })
+}
+
+// SetSubnets makes these the load balancer's subnets. The first one it has must
+// be among them.
+func (s *LoadBalancers) SetSubnets(ctx context.Context, id string, want []string) error {
+	return become(want, func() ([]string, error) { return s.Subnets(ctx, id) },
+		func(v string) error { return s.AttachSubnet(ctx, id, v) }, func(v string) error { return s.DetachSubnet(ctx, id, v) })
+}
+
+// become attaches what is missing, then detaches what is not wanted.
+func become(want []string, read func() ([]string, error), attach, detach func(string) error) error {
+	have, err := read()
+	if err != nil {
+		return err
+	}
+	for _, v := range want {
+		if !slices.Contains(have, v) {
+			if err := attach(v); err != nil {
+				return err
+			}
+		}
+	}
+	for _, v := range have {
+		if slices.Contains(want, v) {
+			continue
+		}
+		if err := detach(v); err != nil {
+			// Repeating a detach whose answer was lost says "not attached".
+			if now, readErr := read(); readErr != nil || slices.Contains(now, v) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Listener is a port of a load balancer.
