@@ -22,7 +22,7 @@ import (
 )
 
 // Version of this library, sent in the User-Agent header.
-const Version = "0.2.0"
+const Version = "0.2.1"
 
 // codeInFlight is the server's refusal of a key whose first request has not
 // finished: the one conflict worth repeating.
