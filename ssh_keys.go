@@ -19,8 +19,7 @@ type SSHKey struct {
 
 // SSHKeyCreate is a new key.
 //
-// An account cannot save the same key twice, not even after deleting the first
-// one: the API then answers 500.
+// An account cannot save the same key twice: see IsConflict.
 type SSHKeyCreate struct {
 	Name      string `json:"name"`
 	PublicKey string `json:"public_key"`

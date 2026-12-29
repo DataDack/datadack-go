@@ -66,6 +66,13 @@ func IsNotFound(err error) bool {
 		strings.Contains(strings.ToLower(e.Message), "not found")
 }
 
+// IsConflict reports whether the API refused because of the resource's state,
+// or because the resource exists already.
+func IsConflict(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Status == http.StatusConflict
+}
+
 // IsUnsure reports whether a failed write may have taken effect all the same.
 func IsUnsure(err error) bool {
 	var e *Error

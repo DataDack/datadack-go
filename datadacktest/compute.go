@@ -225,12 +225,11 @@ func (s *Server) createKey(body []byte) answer {
 		return bad("validation failed")
 	}
 	material := parts[min(1, len(parts)-1)]
-	// The API's index still holds deleted keys.
-	if s.usedKeys[material] {
-		return broken()
+	fingerprint := fmt.Sprintf("%x", material)
+	for _, k := range s.named("key", "fingerprint", fingerprint) {
+		return conflict(fmt.Sprintf("this ssh key is already saved in the account as %q (%s)", k["name"], k["id"]))
 	}
-	s.usedKeys[material] = true
-	o := Object{"name": in.Name, "public_key": in.PublicKey, "fingerprint": fmt.Sprintf("%x", material)}
+	o := Object{"name": in.Name, "public_key": in.PublicKey, "fingerprint": fingerprint}
 	s.put("key", o)
 	return created(maps.Clone(o))
 }

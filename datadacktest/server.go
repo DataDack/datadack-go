@@ -61,7 +61,6 @@ type Server struct {
 	answers  map[string]answer            // by idempotency key
 	faults   []*Fault
 	requests []string
-	usedKeys map[string]bool // SSH keys the account ever had
 	looks    int
 	fails    string
 }
@@ -78,7 +77,7 @@ type answer struct {
 // take in this form fails the test.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{t: t, looks: 1, answers: map[string]answer{}, usedKeys: map[string]bool{},
+	s := &Server{t: t, looks: 1, answers: map[string]answer{},
 		accounts: []Object{{"id": AccountID, "name": "Test"}},
 		objects: map[string]map[string]Object{"vpc": {}, "subnet": {}, "group": {}, "rule": {}, "table": {}, "router": {},
 			"vm": {}, "key": {}, "ip": {}, "disk": {}, "snapshot": {}}}
