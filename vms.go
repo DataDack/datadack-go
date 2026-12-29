@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 const vmPath = "/api/v1/compute/instances"
@@ -49,6 +50,11 @@ type VM struct {
 	// field that does not tell a reserved address from a static one.
 	PublicIPKind string `json:"public_ip_kind"`
 	PublicIPType string `json:"public_ip_type"`
+	// MonthlyTerm says that the VM stays until its billing month ends while it
+	// is billed monthly.
+	MonthlyTerm bool `json:"monthly_term"`
+	// DeleteAt is when the VM will be deleted, after ScheduleDeletion.
+	DeleteAt *time.Time `json:"delete_at"`
 }
 
 // PublicIPSort is the kind of the VM's public address: one of the PublicIP
@@ -86,9 +92,9 @@ type VMCreate struct {
 	PublicIP         string // PublicIPNone, PublicIPDynamic or PublicIPStatic
 	// TerminationProtection makes the API refuse to delete the VM.
 	TerminationProtection bool
-	// BillingCycle is BillingMonthly when empty. With BillingHourly the caller
-	// accepts DataDack's rule that an hourly VM stays until its billing month
-	// ends, unless support deletes it earlier.
+	// BillingCycle is BillingMonthly when empty. A monthly VM stays until its
+	// billing month ends, unless support deletes it earlier; an hourly one can
+	// be deleted at any time.
 	BillingCycle string
 }
 
@@ -110,7 +116,6 @@ type vmCreate struct {
 	TerminationProtection bool     `json:"termination_protection"`
 	DeleteOnTermination   bool     `json:"delete_on_termination"`
 	BillingCycle          string   `json:"billing_cycle"`
-	AcceptHourlyRule      bool     `json:"acknowledge_hourly_policy,omitempty"`
 }
 
 // VMUpdate changes the fields that are set.
@@ -157,7 +162,6 @@ func (s *VMs) Create(ctx context.Context, in VMCreate) (*VM, error) {
 		SubnetID: in.SubnetID, SecurityGroupIDs: in.SecurityGroupIDs, SSHKeyID: in.SSHKeyID, ResourceGroupID: in.ResourceGroupID,
 		UserData: in.UserData, PrivateIP: in.PrivateIP, DiskSizeGB: in.BootDiskGB, PublicIPType: address,
 		TerminationProtection: in.TerminationProtection, DeleteOnTermination: true, BillingCycle: billing,
-		AcceptHourlyRule: billing == BillingHourly,
 	})
 }
 
@@ -170,9 +174,29 @@ func (s *VMs) Update(ctx context.Context, id string, in VMUpdate) (*VM, error) {
 // WaitGone waits for the end.
 //
 // It is refused (see IsHoldingDisks) while the VM's host still has the data of
-// a disk that is, or last was, attached to it.
+// a disk that is, or last was, attached to it, and (see IsInBillingMonth) while
+// the month of a VM that is billed monthly is not over.
 func (s *VMs) Delete(ctx context.Context, id string) error {
 	return s.c.remove(ctx, vm(id))
+}
+
+// IsInBillingMonth reports whether a VM was not deleted because it is billed
+// monthly and its month is not over. ScheduleDeletion has it deleted then, and
+// DataDack support can delete it earlier.
+func IsInBillingMonth(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Code == "BillingMonthNotOver"
+}
+
+// ScheduleDeletion has a VM deleted at the end of its billing month, before the
+// next month is charged.
+func (s *VMs) ScheduleDeletion(ctx context.Context, id string) (*VM, error) {
+	return call[*VM](ctx, s.c, http.MethodPost, vm(id)+"/scheduled-deletion", struct{}{})
+}
+
+// CancelDeletion takes back a ScheduleDeletion.
+func (s *VMs) CancelDeletion(ctx context.Context, id string) (*VM, error) {
+	return call[*VM](ctx, s.c, http.MethodDelete, vm(id)+"/scheduled-deletion", nil)
 }
 
 // DeleteAfterDisks is Delete for a caller that deletes the VM's disks at the
