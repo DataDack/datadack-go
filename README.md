@@ -18,7 +18,9 @@ vpc, err = client.VPCs.WaitAvailable(ctx, vpc.ID)
 ```
 
 It covers availability zones, VPCs, subnets, security groups with their rules,
-SSH keys, static IPs, disks, VMs, machine types and images. `Client.Do` reaches any other route.
+SSH keys, static IPs, disks, VMs, machine types, images, launch templates, auto
+scaling groups, load balancers and target groups. `Client.Do` reaches any other
+route.
 
 ## Good to know
 

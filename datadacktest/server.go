@@ -82,7 +82,8 @@ func New(t testing.TB) *Server {
 	s := &Server{t: t, looks: 1, answers: map[string]answer{},
 		accounts: []Object{{"id": AccountID, "name": "Test"}},
 		objects: map[string]map[string]Object{"vpc": {}, "subnet": {}, "group": {}, "rule": {}, "table": {}, "router": {},
-			"vm": {}, "key": {}, "ip": {}, "disk": {}, "snapshot": {}}}
+			"vm": {}, "key": {}, "ip": {}, "disk": {}, "snapshot": {},
+			"template": {}, "asg": {}, "policy": {}, "schedule": {}, "refresh": {}, "lb": {}, "listener": {}, "lbrule": {}, "tg": {}, "target": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
 	s.URL = h.URL
@@ -141,8 +142,10 @@ func (s *Server) Requests() []string {
 }
 
 // All returns copies of the stored resources of a kind: vpc, subnet, group,
-// rule, table, router, vm, key, ip, disk or snapshot. Boot disks are disks with
-// "is_boot".
+// rule, table, router, vm, key, ip, disk or snapshot; template (one for each
+// version), asg, policy, schedule or refresh of auto scaling; lb, listener,
+// lbrule, tg or target of load balancers. Boot disks are disks with "is_boot",
+// and the VMs of an auto scaling group have its "asg_id".
 func (s *Server) All(kind string) []Object {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -374,8 +377,10 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		delete(s.objects["rule"], seg[4])
 		return ok(nil)
 	}
-	if a := s.compute(r, seg, is, body); a != nil {
-		return *a
+	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers} {
+		if a := routes(r, seg, is, body); a != nil {
+			return *a
+		}
 	}
 	s.t.Errorf("datadacktest has no route %s %s", r.Method, r.URL.Path)
 	return answer{status: 501, message: "not in this fake"}
@@ -476,7 +481,7 @@ func (s *Server) readNetwork(kind, name, id string) answer {
 
 func public(o Object) Object {
 	o = maps.Clone(o)
-	for _, internal := range []string{"left", "fails", "groups", "held_by"} {
+	for _, internal := range []string{"left", "fails", "groups", "held_by", "subnets"} {
 		delete(o, internal)
 	}
 	return o
@@ -686,6 +691,11 @@ func (s *Server) deleteGroup(id string) answer {
 		return inUse("default security groups cannot be deleted")
 	}
 	for _, v := range s.objects["vm"] {
+		if groups, _ := v["groups"].([]string); slices.Contains(groups, id) {
+			return inUse("DependencyViolation")
+		}
+	}
+	for _, v := range s.objects["lb"] {
 		if groups, _ := v["groups"].([]string); slices.Contains(groups, id) {
 			return inUse("DependencyViolation")
 		}
