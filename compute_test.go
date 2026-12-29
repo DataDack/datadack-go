@@ -27,6 +27,38 @@ func dataDisk(t *testing.T, c *datadack.Client, ctx context.Context) *datadack.D
 	return must[*datadack.Disk](t)(c.Disks.Create(ctx, datadack.DiskCreate{Name: "data", SizeGB: 10, Region: datadacktest.Region, Zone: datadacktest.ZoneA, BillingCycle: datadack.BillingMonthly}))
 }
 
+func TestHourlyVM(t *testing.T) {
+	s, c, ctx := connect(t)
+	v := launch(t, c, ctx, func(in *datadack.VMCreate) { in.BillingCycle = datadack.BillingHourly })
+	d := dataDisk(t, c, ctx)
+	must[*datadack.Disk](t)(c.Disks.Attach(ctx, d.ID, v.ID))
+	billing := func(kind, id string) any {
+		for _, o := range s.All(kind) {
+			if o["id"] == id {
+				return o["billing_cycle"]
+			}
+		}
+		return nil
+	}
+	if got := billing("vm", v.ID); got != "hourly" {
+		t.Errorf("billing is %v", got)
+	}
+	for _, cycle := range []string{datadack.BillingHourly, datadack.BillingMonthly, datadack.BillingMonthly, datadack.BillingHourly} {
+		if err := c.VMs.SetBillingCycle(ctx, v.ID, cycle); err != nil {
+			t.Error(err)
+		}
+		if got := billing("vm", v.ID); got != cycle {
+			t.Errorf("billing is %v, want %s", got, cycle)
+		}
+	}
+	if got := billing("disk", d.ID); got != "hourly" {
+		t.Errorf("the disk's billing is %v", got)
+	}
+	if err := c.VMs.SetBillingCycle(ctx, v.ID, "yearly"); err == nil {
+		t.Error("yearly billing was accepted")
+	}
+}
+
 func TestVMLifecycle(t *testing.T) {
 	s, c, ctx := connect(t)
 	v := launch(t, c, ctx, nil)
