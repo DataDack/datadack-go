@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 - 2026-12-30
+
+- `datadacktest`: a launch template without a boot disk size gets 10 GB, as the
+  API gives it.
+
 ## 0.2.0 - 2026-12-30
 
 - `LaunchTemplates`, `AutoScaling` with its scaling policies and schedules, and

@@ -75,7 +75,7 @@ func (in templateBody) object(version, byDefault int) Object {
 	}
 	return Object{"name": in.Name, "version": version, "default_version": byDefault, "description": in.Description, "region": in.Region,
 		"machine_type_id": optional(in.MachineTypeID), "image_id": optional(in.ImageID), "ssh_key_id": optional(in.SSHKeyID),
-		"security_group_ids": string(groups), "user_data": in.UserData, "disk_size_gb": in.DiskSizeGB, "data_volumes": volumes,
+		"security_group_ids": string(groups), "user_data": in.UserData, "disk_size_gb": cmp.Or(in.DiskSizeGB, 10), "data_volumes": volumes,
 		"public_ip_type": in.PublicIPType, "billing_cycle": in.BillingCycle}
 }
 
