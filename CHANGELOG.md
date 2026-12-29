@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - 2026-12-30
+
+- `LaunchTemplates`, `AutoScaling` with its scaling policies and schedules, and
+  replacing a group's VMs with `StartRefresh`.
+- `LoadBalancers` with their listeners and rules, and `TargetGroups`.
+- `datadacktest` has all of these. An auto scaling group there launches VMs by
+  itself, and they have its `asg_id`.
+
 ## 0.1.1 - 2026-12-29
 
 - The rule that a VM stays until its billing month ends is for monthly VMs, not

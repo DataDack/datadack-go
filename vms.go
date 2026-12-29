@@ -352,30 +352,12 @@ func (s *VMs) SecurityGroups(ctx context.Context, id string) ([]string, error) {
 // these. New ones come first, so the VM is never without rules. The API keeps
 // at least one.
 func (s *VMs) SetSecurityGroups(ctx context.Context, id string, want []string) error {
-	have, err := s.SecurityGroups(ctx, id)
-	if err != nil {
-		return err
-	}
-	for _, g := range want {
-		if slices.Contains(have, g) {
-			continue
-		}
-		if err := s.send(ctx, http.MethodPost, vm(id)+"/securitygroups", map[string]string{"security_group_id": g}); err != nil {
-			return err
-		}
-	}
-	for _, g := range have {
-		if slices.Contains(want, g) {
-			continue
-		}
-		if err := s.send(ctx, http.MethodDelete, vm(id)+"/securitygroups/"+url.PathEscape(g), nil); err != nil {
-			// Repeating a detach whose answer was lost says "not attached".
-			if now, readErr := s.SecurityGroups(ctx, id); readErr != nil || slices.Contains(now, g) {
-				return err
-			}
-		}
-	}
-	return nil
+	path := vm(id) + "/securitygroups"
+	return become(want, func() ([]string, error) { return s.SecurityGroups(ctx, id) },
+		func(g string) error {
+			return s.send(ctx, http.MethodPost, path, map[string]string{"security_group_id": g})
+		},
+		func(g string) error { return s.send(ctx, http.MethodDelete, path+"/"+url.PathEscape(g), nil) })
 }
 
 // send makes a change whose answer holds nothing.

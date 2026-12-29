@@ -22,7 +22,7 @@ import (
 )
 
 // Version of this library, sent in the User-Agent header.
-const Version = "0.1.0-dev"
+const Version = "0.2.0"
 
 // codeInFlight is the server's refusal of a key whose first request has not
 // finished: the one conflict worth repeating.
@@ -82,6 +82,14 @@ type Client struct {
 	VMs *VMs
 	// Catalog reads machine types and images.
 	Catalog *Catalog
+	// LaunchTemplates manages the recipes that auto scaling groups launch from.
+	LaunchTemplates *LaunchTemplates
+	// AutoScaling manages auto scaling groups.
+	AutoScaling *AutoScaling
+	// LoadBalancers manages load balancers and their listeners.
+	LoadBalancers *LoadBalancers
+	// TargetGroups manages what load balancers send traffic to.
+	TargetGroups *TargetGroups
 
 	cfg       Config
 	endpoint  string
@@ -123,6 +131,7 @@ func New(cfg Config) (*Client, error) {
 	}
 	c.Zones, c.VPCs, c.Subnets, c.SecurityGroups = &Zones{c: c}, &VPCs{c}, &Subnets{c}, &SecurityGroups{c}
 	c.SSHKeys, c.StaticIPs, c.Disks, c.VMs, c.Catalog = &SSHKeys{c}, &StaticIPs{c}, &Disks{c}, &VMs{c}, &Catalog{c: c}
+	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
 	return c, nil
 }
 
