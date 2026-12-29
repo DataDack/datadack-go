@@ -158,6 +158,10 @@ func (s *Server) compute(r *http.Request, seg []string, is func(method, pattern 
 		return one("vm", "instance", func(o Object) answer { return s.rename(o, body, true) })
 	case is("DELETE", machine+"/*"):
 		return one("vm", "instance", s.deleteVM)
+	case is("POST", machine+"/*/scheduled-deletion"):
+		return one("vm", "instance", func(o Object) answer { o["delete_at"] = "2027-01-31T17:30:00Z"; return show(o) })
+	case is("DELETE", machine+"/*/scheduled-deletion"):
+		return one("vm", "instance", func(o Object) answer { delete(o, "delete_at"); return show(o) })
 	case is("POST", machine+"/*/actions/stop"):
 		return one("vm", "instance", func(o Object) answer { return s.power(o, "running", "stopping", "stopped") })
 	case is("POST", machine+"/*/actions/start"):
@@ -446,7 +450,6 @@ func (s *Server) createVM(body []byte) answer {
 		TerminationProtection bool     `json:"termination_protection"`
 		DeleteOnTermination   bool     `json:"delete_on_termination"`
 		BillingCycle          string   `json:"billing_cycle"`
-		AcceptHourlyRule      bool     `json:"acknowledge_hourly_policy"`
 	}
 	if a := s.decode(body, &in); a != nil {
 		return *a
@@ -454,8 +457,6 @@ func (s *Server) createVM(body []byte) answer {
 	switch {
 	case len(in.Name) < 2 || in.Region == "" || in.DiskSizeGB != 0 && in.DiskSizeGB < 10:
 		return bad("validation failed")
-	case in.BillingCycle != "monthly" && !in.AcceptHourlyRule:
-		return answer{status: 428, message: "This instance is billed hourly and cannot be terminated until the current billing month is over."}
 	case !slices.ContainsFunc(machineTypes(), func(t Object) bool { return t["id"] == in.MachineTypeID }):
 		return bad("machine type not found")
 	case in.ImageID == ImageWindows:
@@ -599,6 +600,10 @@ func (s *Server) readVM(o Object) answer {
 func (s *Server) deleteVM(o Object) answer {
 	if o["termination_protection"] == true {
 		return conflict("termination protection is enabled; disable it before deleting")
+	}
+	if s.holds && o["billing_cycle"] == "monthly" {
+		return answer{status: 409, code: "BillingMonthNotOver", message: fmt.Sprintf("%v is billed monthly and stays until its billing month ends on 31 January 2027. "+
+			"Schedule it to be deleted then, or contact support to delete it earlier.", o["name"])}
 	}
 	var held []string
 	for _, d := range s.objects["disk"] {

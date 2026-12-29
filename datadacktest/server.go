@@ -63,10 +63,12 @@ type Server struct {
 	requests []string
 	looks    int
 	fails    string
+	holds    bool
 }
 
 type answer struct {
 	status  int
+	code    string
 	message string
 	data    any
 	request string
@@ -108,6 +110,14 @@ func (s *Server) FailProvisioning(reason string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.fails = reason
+}
+
+// HoldMonthlyVMs makes the fake refuse, as the real API does, to delete a VM
+// that is billed monthly. Off by default, so that a test can clean up.
+func (s *Server) HoldMonthlyVMs(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.holds = on
 }
 
 // Inject adds a fault.
@@ -239,7 +249,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func write(w http.ResponseWriter, a answer, code ...string) {
-	c := strings.Join(code, "")
+	c := a.code + strings.Join(code, "")
 	if c == "" && a.status >= 400 {
 		c = map[int]string{400: "BadRequest", 500: "InternalError", 401: "Unauthorized", 403: "Forbidden", 404: "NotFound", 409: "Conflict"}[a.status]
 	}

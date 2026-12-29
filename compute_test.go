@@ -155,6 +155,25 @@ func TestLostAnswerToAttach(t *testing.T) {
 	}
 }
 
+func TestMonthlyVMStaysUntilItsMonthEnds(t *testing.T) {
+	s, c, ctx := connect(t)
+	s.HoldMonthlyVMs(true)
+	v := launch(t, c, ctx, nil)
+	if err := c.VMs.DeleteAfterDisks(ctx, v.ID); !datadack.IsInBillingMonth(err) || datadack.IsHoldingDisks(err) {
+		t.Errorf("%v", err)
+	}
+	if got := must[*datadack.VM](t)(c.VMs.ScheduleDeletion(ctx, v.ID)); got.DeleteAt == nil {
+		t.Error("no date")
+	}
+	if got := must[*datadack.VM](t)(c.VMs.CancelDeletion(ctx, v.ID)); got.DeleteAt != nil {
+		t.Errorf("still set for %v", got.DeleteAt)
+	}
+	hourly := launch(t, c, ctx, func(in *datadack.VMCreate) { in.Name, in.BillingCycle = "hourly", datadack.BillingHourly })
+	if err := errors.Join(c.VMs.Delete(ctx, hourly.ID), c.VMs.WaitGone(ctx, hourly.ID)); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestVMHoldsTheDataOfADetachedDisk(t *testing.T) {
 	_, c, ctx := connect(t)
 	v, d := launch(t, c, ctx, nil), dataDisk(t, c, ctx)

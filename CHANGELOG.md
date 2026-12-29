@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 - 2026-12-29
+
+- The rule that a VM stays until its billing month ends is for monthly VMs, not
+  hourly ones. An hourly VM can be deleted at any time.
+- `IsInBillingMonth`, `VMs.ScheduleDeletion`, `VMs.CancelDeletion`,
+  `VM.MonthlyTerm` and `VM.DeleteAt`.
+- `datadacktest`: `HoldMonthlyVMs` makes the fake refuse to delete monthly VMs.
+
 ## 0.1.0 - 2026-12-29
 
 The first version.
