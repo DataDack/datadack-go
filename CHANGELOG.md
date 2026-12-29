@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-29
+
+The first version.
 
 - First version: sign-in with an access key or a signing key, safe retries,
   waiting, availability zones, VPCs, subnets, security groups and their rules.

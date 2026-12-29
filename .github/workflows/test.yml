@@ -10,9 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    # Our own runners only while the repository is private. In a public one, a
-    # stranger's pull request could run code on them.
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    # Never a self-hosted runner: the repository is public.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
