@@ -181,14 +181,17 @@ func TestSSHKeys(t *testing.T) {
 	if got := must[*datadack.SSHKey](t)(c.SSHKeys.Get(ctx, k.ID)); got.PublicKey != in.PublicKey {
 		t.Errorf("%+v", got)
 	}
+	if _, err := c.SSHKeys.Create(ctx, in); !datadack.IsConflict(err) || !strings.Contains(err.Error(), k.ID) {
+		t.Errorf("a key that is saved already: %v", err)
+	}
 	if err := c.SSHKeys.Delete(ctx, k.ID); err != nil {
 		t.Error(err)
 	}
 	if rows := must[[]datadack.SSHKey](t)(c.SSHKeys.List(ctx)); len(rows) != 0 {
 		t.Errorf("%v", rows)
 	}
-	if _, err := c.SSHKeys.Create(ctx, in); err == nil {
-		t.Error("the API refuses a key it had before")
+	if _, err := c.SSHKeys.Create(ctx, in); err != nil {
+		t.Errorf("a deleted key can be saved again: %v", err)
 	}
 }
 
