@@ -169,6 +169,8 @@ func (s *Server) compute(r *http.Request, seg []string, is func(method, pattern 
 			o["machine_type_id"] = in.ID
 			return show(o)
 		})
+	case is("POST", machine+"/*/billing-cycle"):
+		return one("vm", "instance", func(o Object) answer { return s.changeBilling(o, body) })
 	case is("POST", machine+"/*/public-ip"), is("POST", machine+"/*/public-ip/type"), is("POST", machine+"/*/public-ip/release"):
 		return one("vm", "instance", func(o Object) answer { return s.changeAddress(o, seg[len(seg)-1], body) })
 	case is("GET", machine+"/*/securitygroups"):
@@ -278,6 +280,7 @@ func (s *Server) attachIP(o Object, body []byte) answer {
 		return conflict(stopFirst)
 	}
 	o["status"], o["association_type"], o["association_id"] = "associated", "instance", in.ID
+	o["billing_cycle"] = vm["billing_cycle"]
 	vm["public_ip"], vm["public_ip_type"], vm["public_ip_kind"] = o["ip_address"], "static", "reserved"
 	return ok(public(o))
 }
@@ -368,6 +371,7 @@ func (s *Server) attachDisk(o Object, body []byte) answer {
 		return conflict("this disk's data is stored on a different host than the instance; it can only be attached to instances on the same host")
 	}
 	o["status"], o["instance_id"], o["held_by"] = "in_use", in.ID, in.ID
+	o["billing_cycle"] = vm["billing_cycle"]
 	return ok(public(o))
 }
 
@@ -432,6 +436,7 @@ func (s *Server) createVM(body []byte) answer {
 		TerminationProtection bool     `json:"termination_protection"`
 		DeleteOnTermination   bool     `json:"delete_on_termination"`
 		BillingCycle          string   `json:"billing_cycle"`
+		AcceptHourlyRule      bool     `json:"acknowledge_hourly_policy"`
 	}
 	if a := s.decode(body, &in); a != nil {
 		return *a
@@ -439,7 +444,7 @@ func (s *Server) createVM(body []byte) answer {
 	switch {
 	case len(in.Name) < 2 || in.Region == "" || in.DiskSizeGB != 0 && in.DiskSizeGB < 10:
 		return bad("validation failed")
-	case in.BillingCycle != "monthly":
+	case in.BillingCycle != "monthly" && !in.AcceptHourlyRule:
 		return answer{status: 428, message: "This instance is billed hourly and cannot be terminated until the current billing month is over."}
 	case !slices.ContainsFunc(machineTypes(), func(t Object) bool { return t["id"] == in.MachineTypeID }):
 		return bad("machine type not found")
@@ -507,6 +512,33 @@ func (s *Server) createVM(body []byte) answer {
 	s.put("disk", Object{"name": in.Name + "-boot", "size_gb": size, "region": in.Region, "zone": in.Zone, "status": "in_use", "is_boot": true,
 		"delete_on_termination": in.DeleteOnTermination, "instance_id": id})
 	return created(public(o))
+}
+
+// changeBilling moves a VM and what is attached to it to another billing cycle.
+func (s *Server) changeBilling(o Object, body []byte) answer {
+	var in struct {
+		BillingCycle string `json:"billing_cycle"`
+	}
+	if a := s.decode(body, &in); a != nil {
+		return *a
+	}
+	switch {
+	case in.BillingCycle != "hourly" && in.BillingCycle != "monthly":
+		return bad("validation failed")
+	case o["status"] != "running" && o["status"] != "stopped":
+		return conflict("billing can be changed only while the instance is running or stopped")
+	case o["billing_cycle"] == in.BillingCycle:
+		return conflict("the resource is already billed on that cycle")
+	}
+	o["billing_cycle"] = in.BillingCycle
+	for kind, field := range map[string]string{"disk": "instance_id", "ip": "association_id"} {
+		for _, attached := range s.objects[kind] {
+			if attached[field] == o["id"] {
+				attached["billing_cycle"] = in.BillingCycle
+			}
+		}
+	}
+	return ok(Object{"billing_cycle": in.BillingCycle})
 }
 
 // readVM moves a VM one look further to its end state.

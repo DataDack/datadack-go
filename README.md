@@ -29,8 +29,8 @@ SSH keys, static IPs, disks, VMs, machine types and images. `Client.Do` reaches 
 - **`IsUnsure`** says that a failed write may have taken effect.
 - **Deleting a VPC deletes what is in it, and deleting a VM its snapshots.**
   `Contents` lists that first.
-- **VMs are billed monthly.** An hourly VM cannot be deleted before its billing
-  month ends, so the SDK does not create them.
+- **VMs are billed monthly** unless you ask for `BillingHourly`. DataDack's rule
+  for hourly VMs is that they stay until their billing month ends.
 
 ## Testing your own code
 

@@ -86,6 +86,10 @@ type VMCreate struct {
 	PublicIP         string // PublicIPNone, PublicIPDynamic or PublicIPStatic
 	// TerminationProtection makes the API refuse to delete the VM.
 	TerminationProtection bool
+	// BillingCycle is BillingMonthly when empty. With BillingHourly the caller
+	// accepts DataDack's rule that an hourly VM stays until its billing month
+	// ends, unless support deletes it earlier.
+	BillingCycle string
 }
 
 type vmCreate struct {
@@ -106,6 +110,7 @@ type vmCreate struct {
 	TerminationProtection bool     `json:"termination_protection"`
 	DeleteOnTermination   bool     `json:"delete_on_termination"`
 	BillingCycle          string   `json:"billing_cycle"`
+	AcceptHourlyRule      bool     `json:"acknowledge_hourly_policy,omitempty"`
 }
 
 // VMUpdate changes the fields that are set.
@@ -132,10 +137,14 @@ func (s *VMs) List(ctx context.Context) ([]VM, error) {
 	return list[VM](ctx, s.c, vmPath, url.Values{})
 }
 
-// Create launches a VM with monthly billing: the month is charged once it runs.
-// WaitRunning waits for that. There is no hourly billing here, because an
-// hourly VM cannot be deleted before its billing month ends.
+// Create launches a VM. WaitRunning waits until it runs. With monthly billing
+// the month is charged then. With hourly billing the wallet must hold enough
+// for the first 24 hours. Not every account may use hourly billing.
 func (s *VMs) Create(ctx context.Context, in VMCreate) (*VM, error) {
+	billing := in.BillingCycle
+	if billing == "" {
+		billing = BillingMonthly
+	}
 	address := in.PublicIP
 	switch address {
 	case "":
@@ -147,7 +156,8 @@ func (s *VMs) Create(ctx context.Context, in VMCreate) (*VM, error) {
 		Name: in.Name, Description: in.Description, Region: in.Region, Zone: in.Zone, MachineTypeID: in.MachineTypeID, ImageID: in.ImageID,
 		SubnetID: in.SubnetID, SecurityGroupIDs: in.SecurityGroupIDs, SSHKeyID: in.SSHKeyID, ResourceGroupID: in.ResourceGroupID,
 		UserData: in.UserData, PrivateIP: in.PrivateIP, DiskSizeGB: in.BootDiskGB, PublicIPType: address,
-		TerminationProtection: in.TerminationProtection, DeleteOnTermination: true, BillingCycle: BillingMonthly,
+		TerminationProtection: in.TerminationProtection, DeleteOnTermination: true, BillingCycle: billing,
+		AcceptHourlyRule: billing == BillingHourly,
 	})
 }
 
@@ -236,6 +246,21 @@ func (s *VMs) Start(ctx context.Context, id string) (*VM, error) {
 // SetMachineType changes the size of a stopped VM.
 func (s *VMs) SetMachineType(ctx context.Context, id, machineTypeID string) (*VM, error) {
 	return call[*VM](ctx, s.c, http.MethodPost, vm(id)+"/machine-type", map[string]string{"machine_type_id": machineTypeID})
+}
+
+// SetBillingCycle moves a running or stopped VM to BillingHourly or
+// BillingMonthly, with the disks and static IPs attached to it. Moving to
+// monthly charges a month at once. Moving to hourly gives back what is left of
+// the month. It is no error when the VM has that billing already.
+//
+// The API does not say which billing a VM has.
+func (s *VMs) SetBillingCycle(ctx context.Context, id, cycle string) error {
+	_, err := call[json.RawMessage](ctx, s.c, http.MethodPost, vm(id)+"/billing-cycle", map[string]string{"billing_cycle": cycle})
+	var e *Error
+	if errors.As(err, &e) && e.Status == http.StatusConflict && strings.Contains(e.Message, "already billed on that cycle") {
+		return nil
+	}
+	return err
 }
 
 // ResizeBootDisk grows the boot disk of a stopped VM.
