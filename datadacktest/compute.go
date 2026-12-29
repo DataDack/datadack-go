@@ -135,6 +135,16 @@ func (s *Server) compute(r *http.Request, seg []string, is func(method, pattern 
 			return show(o)
 		})
 
+	case is("GET", "billing/charge/subscriptions"):
+		rows := []Object{}
+		for _, kind := range []string{"vm", "disk", "ip"} {
+			if o := s.objects[kind][r.URL.Query().Get("resource_id")]; o != nil && o["billing_cycle"] != nil {
+				rows = append(rows, Object{"resource_id": o["id"], "cycle": "monthly", "status": "cancelled"},
+					Object{"resource_id": o["id"], "cycle": o["billing_cycle"], "status": "active"})
+			}
+		}
+		return do(ok(rows))
+
 	case is("GET", "compute/snapshots"):
 		return do(s.list(r, "snapshot"))
 
