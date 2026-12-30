@@ -94,6 +94,7 @@ func New(t testing.TB) *Server {
 			"route": {}, "routesubnet": {}, "nat": {}, "vpngateway": {}, "vpnuser": {}, "customergateway": {}, "vpnconnection": {},
 			"snapschedule": {}, "vmschedule": {}, "domain": {},
 			"function": {}, "functionurl": {}, "functionschedule": {},
+			"api": {}, "apiintegration": {}, "apiroute": {}, "apiauthorizer": {}, "apistage": {}, "apideployment": {}, "apikey": {}, "apiplan": {},
 			"user": {UserID: {"id": UserID, "name": "Asha", "email": UserEmail, "is_active": true}}, "iampolicy": {}, "role": {}, "iamgroup": {}, "groupuser": {}, "userrole": {}, "attachment": {}, "accesskey": {}, "alarm": {}, "channel": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
@@ -160,7 +161,8 @@ func (s *Server) Requests() []string {
 // local one of every table), routesubnet (a subnet's table), nat, vpngateway,
 // vpnuser, customergateway or vpnconnection; snapschedule (a snapshot
 // schedule), vmschedule (a VM's one) or domain; function, functionurl or
-// functionschedule. Boot disks are disks with
+// functionschedule; api, apiintegration, apiroute, apiauthorizer, apistage,
+// apideployment, apikey or apiplan. Boot disks are disks with
 // "is_boot", and the VMs of an auto scaling group have its "asg_id".
 func (s *Server) All(kind string) []Object {
 	s.mu.Lock()
@@ -215,7 +217,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	body, _ := io.ReadAll(r.Body)
-	bare := strings.HasPrefix(r.URL.Path, "/v1/")
+	bare := strings.HasPrefix(r.URL.Path, "/v1/") || strings.HasPrefix(r.URL.Path, "/v2/")
 	if r.Method == "POST" && r.URL.Path == "/api/v1/auth/keys/token" {
 		var in struct {
 			Secret string `json:"secret_access_key"`
@@ -277,7 +279,9 @@ func write(w http.ResponseWriter, bare bool, a answer, code ...string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(a.status)
 	if bare {
-		if a.status >= 400 {
+		if a.status >= 400 && a.request == plainError {
+			a.data = Object{"Type": "User", "message": a.message}
+		} else if a.status >= 400 {
 			a.data = Object{"error": Object{"code": c, "message": a.message, "status": a.status, "retryable": false}}
 		}
 		if a.data != nil {
@@ -297,6 +301,9 @@ func inUse(f string, a ...any) answer { return answer{status: 409, message: fmt.
 func (s *Server) route(r *http.Request, body []byte) answer {
 	if strings.HasPrefix(r.URL.Path, "/v1/") {
 		return s.functions(r, body)
+	}
+	if strings.HasPrefix(r.URL.Path, "/v2/") {
+		return s.gateway(r, body)
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/")
 	seg := strings.Split(path, "/")
