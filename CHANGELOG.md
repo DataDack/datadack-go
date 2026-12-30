@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2026-12-30
+
+- `Functions`: serverless functions made of files, their addresses and their
+  schedules. `Create` refuses a name that is taken, which the API does not.
+
 ## 0.5.0 - 2026-12-30
 
 - `IAM`: users, groups, roles, policies and access keys. What is created there is

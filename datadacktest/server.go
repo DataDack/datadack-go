@@ -93,6 +93,7 @@ func New(t testing.TB) *Server {
 			"acl": {}, "aclrule": {}, "aclsubnet": {}, "ipset": {}, "ipentry": {}, "eni": {}, "peering": {},
 			"route": {}, "routesubnet": {}, "nat": {}, "vpngateway": {}, "vpnuser": {}, "customergateway": {}, "vpnconnection": {},
 			"snapschedule": {}, "vmschedule": {}, "domain": {},
+			"function": {}, "functionurl": {}, "functionschedule": {},
 			"user": {UserID: {"id": UserID, "name": "Asha", "email": UserEmail, "is_active": true}}, "iampolicy": {}, "role": {}, "iamgroup": {}, "groupuser": {}, "userrole": {}, "attachment": {}, "accesskey": {}, "alarm": {}, "channel": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
@@ -158,7 +159,8 @@ func (s *Server) Requests() []string {
 // ACLs; ipset, ipentry, eni (a network interface) or peering; route (also the
 // local one of every table), routesubnet (a subnet's table), nat, vpngateway,
 // vpnuser, customergateway or vpnconnection; snapschedule (a snapshot
-// schedule), vmschedule (a VM's one) or domain. Boot disks are disks with
+// schedule), vmschedule (a VM's one) or domain; function, functionurl or
+// functionschedule. Boot disks are disks with
 // "is_boot", and the VMs of an auto scaling group have its "asg_id".
 func (s *Server) All(kind string) []Object {
 	s.mu.Lock()
@@ -213,21 +215,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	body, _ := io.ReadAll(r.Body)
+	bare := strings.HasPrefix(r.URL.Path, "/v1/")
 	if r.Method == "POST" && r.URL.Path == "/api/v1/auth/keys/token" {
 		var in struct {
 			Secret string `json:"secret_access_key"`
 		}
 		_ = json.Unmarshal(body, &in)
 		if in.Secret != AccessKey {
-			write(w, answer{status: 401, message: "invalid access key"})
+			write(w, bare, answer{status: 401, message: "invalid access key"})
 			return
 		}
-		write(w, answer{status: 200, data: Object{"access_token": "test-token", "expires_in": 900}})
+		write(w, bare, answer{status: 200, data: Object{"access_token": "test-token", "expires_in": 900}})
 		return
 	}
 	s.requests = append(s.requests, r.Method+" "+r.URL.Path)
 	if r.Header.Get("Authorization") != "Bearer test-token" {
-		write(w, answer{status: 401, message: "unauthorized"})
+		write(w, bare, answer{status: 401, message: "unauthorized"})
 		return
 	}
 	lose := false
@@ -235,7 +238,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.Times > 0 && f.Method == r.Method && strings.HasPrefix(r.URL.Path, f.Path) {
 			f.Times--
 			if !f.Lose {
-				write(w, answer{status: f.Status, message: f.Message, data: Object{}}, f.Code)
+				write(w, bare, answer{status: f.Status, message: f.Message, data: Object{}}, f.Code)
 				return
 			}
 			lose = true
@@ -243,7 +246,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.URL.Path != "/api/v1/org/accounts/me" && r.Header.Get("X-Account-Id") != AccountID {
-		write(w, answer{status: 403, message: "you are not a member of this account"})
+		write(w, bare, answer{status: 403, message: "you are not a member of this account"})
 		return
 	}
 	key, request := r.Header.Get("Idempotency-Key"), r.Method+" "+r.URL.Path+" "+string(body)
@@ -262,16 +265,26 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if lose {
 		panic(http.ErrAbortHandler)
 	}
-	write(w, a)
+	write(w, bare, a)
 }
 
-func write(w http.ResponseWriter, a answer, code ...string) {
+// write answers with the envelope of the API, or without it as bare says.
+func write(w http.ResponseWriter, bare bool, a answer, code ...string) {
 	c := a.code + strings.Join(code, "")
 	if c == "" && a.status >= 400 {
 		c = map[int]string{400: "BadRequest", 500: "InternalError", 401: "Unauthorized", 403: "Forbidden", 404: "NotFound", 409: "Conflict"}[a.status]
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(a.status)
+	if bare {
+		if a.status >= 400 {
+			a.data = Object{"error": Object{"code": c, "message": a.message, "status": a.status, "retryable": false}}
+		}
+		if a.data != nil {
+			_ = json.NewEncoder(w).Encode(a.data)
+		}
+		return
+	}
 	_ = json.NewEncoder(w).Encode(Object{"data": a.data, "meta": Object{
 		"success": a.status < 400, "message": a.message, "statusCode": a.status, "code": c, "traceId": "test-trace", "pages": a.pages}})
 }
@@ -282,6 +295,9 @@ func missing(what string) answer      { return answer{status: 404, message: what
 func inUse(f string, a ...any) answer { return answer{status: 409, message: fmt.Sprintf(f, a...)} }
 
 func (s *Server) route(r *http.Request, body []byte) answer {
+	if strings.HasPrefix(r.URL.Path, "/v1/") {
+		return s.functions(r, body)
+	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/")
 	seg := strings.Split(path, "/")
 	is := func(method, pattern string) bool {

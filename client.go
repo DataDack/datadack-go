@@ -22,7 +22,7 @@ import (
 )
 
 // Version of this library, sent in the User-Agent header.
-const Version = "0.5.0"
+const Version = "0.6.0"
 
 // codeInFlight is the server's refusal of a key whose first request has not
 // finished: the one conflict worth repeating.
@@ -112,6 +112,8 @@ type Client struct {
 	IAM *IAM
 	// Alerts manages alarms and the channels they are sent to.
 	Alerts *Alerts
+	// Functions manages serverless functions, their addresses and schedules.
+	Functions *Functions
 
 	cfg       Config
 	endpoint  string
@@ -156,7 +158,7 @@ func New(cfg Config) (*Client, error) {
 	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
 	c.NetworkACLs, c.IPSets, c.NetworkInterfaces, c.Peerings = &NetworkACLs{c}, &IPSets{c}, &NetworkInterfaces{c}, &Peerings{c}
 	c.NATGateways, c.RouteTables, c.VPNs = &NATGateways{c}, &RouteTables{c}, &VPNs{c}
-	c.Snapshots, c.Domains, c.IAM, c.Alerts = &Snapshots{c}, &Domains{c}, &IAM{c}, &Alerts{c}
+	c.Snapshots, c.Domains, c.IAM, c.Alerts, c.Functions = &Snapshots{c}, &Domains{c}, &IAM{c}, &Alerts{c}, &Functions{c}
 	return c, nil
 }
 
@@ -399,6 +401,29 @@ func ask[T any](ctx context.Context, c *Client, r Request, body any) (out T, err
 	return *env.Data, nil
 }
 
+// bare is for the routes that answer without an envelope. Repeat says that a
+// second request has no other effect than one.
+func bare[T any](ctx context.Context, c *Client, method, path string, body any, repeat bool) (out T, err error) {
+	r := Request{Method: method, Path: path, Write: method != http.MethodGet}
+	r.SafeToRetry = r.Write && repeat
+	if body != nil {
+		if r.Body, err = json.Marshal(body); err != nil {
+			return out, err
+		}
+	}
+	if r.Account, err = c.Account(ctx); err != nil {
+		return out, err
+	}
+	resp, err := c.Do(ctx, r)
+	if err != nil || len(resp.Raw) == 0 {
+		return out, err
+	}
+	if err := json.Unmarshal(resp.Raw, &out); err != nil {
+		return out, fmt.Errorf("%s %s: the answer could not be read: %w", method, path, err)
+	}
+	return out, nil
+}
+
 // list reads every page of a listing.
 func list[T any](ctx context.Context, c *Client, path string, q url.Values) ([]T, error) {
 	account, err := c.Account(ctx)
@@ -525,6 +550,13 @@ func (c *Client) send(ctx context.Context, r Request, token string) (*Response, 
 	}
 	if json.Unmarshal(env.Data, &more) == nil {
 		e.ExistingRuleID = more.ExistingRuleID
+	}
+	// The routes outside /api/v1 word a refusal in another way.
+	var other struct {
+		Error struct{ Code, Message string } `json:"error"`
+	}
+	if e.Code == "" && e.Message == "" && json.Unmarshal(raw, &other) == nil {
+		e.Code, e.Message = other.Error.Code, other.Error.Message
 	}
 	if e.TraceID == "" {
 		e.TraceID = resp.Header.Get("X-Request-Id")
