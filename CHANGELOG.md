@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 - 2026-12-30
+
+- `APIs`: the API gateway, with integrations, routes, authorizers, stages,
+  deployments, API keys and usage plans.
+
 ## 0.6.0 - 2026-12-30
 
 - `Functions`: serverless functions made of files, their addresses and their

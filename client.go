@@ -6,6 +6,7 @@ package datadack
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -22,7 +23,7 @@ import (
 )
 
 // Version of this library, sent in the User-Agent header.
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 // codeInFlight is the server's refusal of a key whose first request has not
 // finished: the one conflict worth repeating.
@@ -114,6 +115,8 @@ type Client struct {
 	Alerts *Alerts
 	// Functions manages serverless functions, their addresses and schedules.
 	Functions *Functions
+	// APIs manages the API gateway.
+	APIs *APIs
 
 	cfg       Config
 	endpoint  string
@@ -158,7 +161,7 @@ func New(cfg Config) (*Client, error) {
 	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
 	c.NetworkACLs, c.IPSets, c.NetworkInterfaces, c.Peerings = &NetworkACLs{c}, &IPSets{c}, &NetworkInterfaces{c}, &Peerings{c}
 	c.NATGateways, c.RouteTables, c.VPNs = &NATGateways{c}, &RouteTables{c}, &VPNs{c}
-	c.Snapshots, c.Domains, c.IAM, c.Alerts, c.Functions = &Snapshots{c}, &Domains{c}, &IAM{c}, &Alerts{c}, &Functions{c}
+	c.Snapshots, c.Domains, c.IAM, c.Alerts, c.Functions, c.APIs = &Snapshots{c}, &Domains{c}, &IAM{c}, &Alerts{c}, &Functions{c}, &APIs{c}
 	return c, nil
 }
 
@@ -553,10 +556,11 @@ func (c *Client) send(ctx context.Context, r Request, token string) (*Response, 
 	}
 	// The routes outside /api/v1 word a refusal in another way.
 	var other struct {
-		Error struct{ Code, Message string } `json:"error"`
+		Error   struct{ Code, Message string } `json:"error"`
+		Message string                         `json:"message"`
 	}
 	if e.Code == "" && e.Message == "" && json.Unmarshal(raw, &other) == nil {
-		e.Code, e.Message = other.Error.Code, other.Error.Message
+		e.Code, e.Message = other.Error.Code, cmp.Or(other.Error.Message, other.Message)
 	}
 	if e.TraceID == "" {
 		e.TraceID = resp.Header.Get("X-Request-Id")
