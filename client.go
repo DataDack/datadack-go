@@ -22,7 +22,7 @@ import (
 )
 
 // Version of this library, sent in the User-Agent header.
-const Version = "0.2.1"
+const Version = "0.3.0"
 
 // codeInFlight is the server's refusal of a key whose first request has not
 // finished: the one conflict worth repeating.
@@ -90,6 +90,20 @@ type Client struct {
 	LoadBalancers *LoadBalancers
 	// TargetGroups manages what load balancers send traffic to.
 	TargetGroups *TargetGroups
+	// NetworkACLs manages firewalls for whole subnets.
+	NetworkACLs *NetworkACLs
+	// IPSets manages lists of networks for security group rules.
+	IPSets *IPSets
+	// NetworkInterfaces manages network interfaces that can move between VMs.
+	NetworkInterfaces *NetworkInterfaces
+	// Peerings manages connections between VPCs.
+	Peerings *Peerings
+	// NATGateways manages the way out for private subnets.
+	NATGateways *NATGateways
+	// RouteTables manages where the traffic of subnets goes.
+	RouteTables *RouteTables
+	// VPNs manages VPN gateways and what connects to them.
+	VPNs *VPNs
 
 	cfg       Config
 	endpoint  string
@@ -132,6 +146,8 @@ func New(cfg Config) (*Client, error) {
 	c.Zones, c.VPCs, c.Subnets, c.SecurityGroups = &Zones{c: c}, &VPCs{c}, &Subnets{c}, &SecurityGroups{c}
 	c.SSHKeys, c.StaticIPs, c.Disks, c.VMs, c.Catalog = &SSHKeys{c}, &StaticIPs{c}, &Disks{c}, &VMs{c}, &Catalog{c: c}
 	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
+	c.NetworkACLs, c.IPSets, c.NetworkInterfaces, c.Peerings = &NetworkACLs{c}, &IPSets{c}, &NetworkInterfaces{c}, &Peerings{c}
+	c.NATGateways, c.RouteTables, c.VPNs = &NATGateways{c}, &RouteTables{c}, &VPNs{c}
 	return c, nil
 }
 

@@ -83,7 +83,9 @@ func New(t testing.TB) *Server {
 		accounts: []Object{{"id": AccountID, "name": "Test"}},
 		objects: map[string]map[string]Object{"vpc": {}, "subnet": {}, "group": {}, "rule": {}, "table": {}, "router": {},
 			"vm": {}, "key": {}, "ip": {}, "disk": {}, "snapshot": {},
-			"template": {}, "asg": {}, "policy": {}, "schedule": {}, "refresh": {}, "lb": {}, "listener": {}, "lbrule": {}, "tg": {}, "target": {}}}
+			"template": {}, "asg": {}, "policy": {}, "schedule": {}, "refresh": {}, "lb": {}, "listener": {}, "lbrule": {}, "tg": {}, "target": {},
+			"acl": {}, "aclrule": {}, "aclsubnet": {}, "ipset": {}, "ipentry": {}, "eni": {}, "peering": {},
+			"route": {}, "routesubnet": {}, "nat": {}, "vpngateway": {}, "vpnuser": {}, "customergateway": {}, "vpnconnection": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
 	s.URL = h.URL
@@ -144,8 +146,11 @@ func (s *Server) Requests() []string {
 // All returns copies of the stored resources of a kind: vpc, subnet, group,
 // rule, table, router, vm, key, ip, disk or snapshot; template (one for each
 // version), asg, policy, schedule or refresh of auto scaling; lb, listener,
-// lbrule, tg or target of load balancers. Boot disks are disks with "is_boot",
-// and the VMs of an auto scaling group have its "asg_id".
+// lbrule, tg or target of load balancers; acl, aclrule or aclsubnet of network
+// ACLs; ipset, ipentry, eni (a network interface) or peering; route (also the
+// local one of every table), routesubnet (a subnet's table), nat, vpngateway,
+// vpnuser, customergateway or vpnconnection. Boot disks are disks with
+// "is_boot", and the VMs of an auto scaling group have its "asg_id".
 func (s *Server) All(kind string) []Object {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -332,7 +337,11 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		if s.objects["subnet"][seg[2]] == nil {
 			return missing("subnet")
 		}
-		return ok(Object{"removed": Object{}, "blockers": Object{}, "instances": s.named("vm", "subnet_id", seg[2]), "unplugged_interfaces": nil})
+		blockers := Object{}
+		if rows := s.named("nat", "subnet_id", seg[2]); len(rows) > 0 {
+			blockers["nat_gateways"] = rows
+		}
+		return ok(Object{"removed": Object{}, "blockers": blockers, "instances": s.named("vm", "subnet_id", seg[2]), "unplugged_interfaces": nil})
 	case is("DELETE", "vpc/subnets/*"):
 		o := s.objects["subnet"][seg[2]]
 		if o == nil {
@@ -341,14 +350,11 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		if vms := s.named("vm", "subnet_id", seg[2]); len(vms) > 0 {
 			return inUse("subnet in use: choose terminate or detach for every VM on this network before deleting it: %s", vms[0]["name"])
 		}
+		if nats := s.named("nat", "subnet_id", seg[2]); len(nats) > 0 {
+			return inUse("subnet in use: delete the NAT gateway in this subnet (%s) first; other subnets route through it", nats[0]["name"])
+		}
 		o["status"], o["left"] = "deleting", s.looks
 		return ok(nil)
-
-	case is("GET", "vpc/routers/tables/*"):
-		if o := s.objects["table"][seg[3]]; o != nil {
-			return ok(o)
-		}
-		return missing("route table")
 
 	case is("POST", "vpc/securitygroups"):
 		return s.createGroup(body)
@@ -377,7 +383,7 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		delete(s.objects["rule"], seg[4])
 		return ok(nil)
 	}
-	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers} {
+	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers, s.networking, s.routing, s.vpns} {
 		if a := routes(r, seg, is, body); a != nil {
 			return *a
 		}
@@ -463,8 +469,32 @@ func (s *Server) readNetwork(kind, name, id string) answer {
 			o["status"], o["provision_error"] = "failed", why
 		}
 	case "deleting":
+		s.dropGateway(kind, id)
+		for _, n := range s.rows("eni", "subnet_id", id) {
+			delete(s.objects["eni"], n["id"].(string))
+		}
+		for _, link := range []string{"aclsubnet", "routesubnet"} {
+			for _, a := range s.rows(link, "subnet_id", id) {
+				delete(s.objects[link], a["id"].(string))
+			}
+		}
 		if kind == "vpc" {
-			for _, k := range []string{"subnet", "group", "table", "router"} {
+			for _, a := range s.rows("acl", "vpc_id", id) {
+				s.dropACL(a["id"].(string))
+			}
+			for _, p := range append(s.rows("peering", "requester_vpc_id", id), s.rows("peering", "accepter_vpc_id", id)...) {
+				delete(s.objects["peering"], p["id"].(string))
+			}
+			for _, k := range []string{"nat", "vpngateway"} {
+				for _, g := range s.rows(k, "vpc_id", id) {
+					s.dropGateway(k, g["id"].(string))
+					delete(s.objects[k], g["id"].(string))
+				}
+			}
+			for _, t := range s.rows("table", "vpc_id", id) {
+				s.dropTable(t["id"].(string))
+			}
+			for _, k := range []string{"subnet", "group", "router"} {
 				for _, c := range s.named(k, "vpc_id", id) {
 					for _, r := range s.rules(c["id"].(string)) {
 						delete(s.objects["rule"], r["id"].(string))
@@ -481,7 +511,7 @@ func (s *Server) readNetwork(kind, name, id string) answer {
 
 func public(o Object) Object {
 	o = maps.Clone(o)
-	for _, internal := range []string{"left", "fails", "groups", "held_by", "subnets"} {
+	for _, internal := range []string{"left", "fails", "groups", "held_by", "subnets", "secret", "own_ip"} {
 		delete(o, internal)
 	}
 	return o
@@ -509,11 +539,11 @@ func (s *Server) createVPC(body []byte) answer {
 	if in.Name == "" {
 		in.Name = fmt.Sprintf("vpc-%d", s.n+1)
 	}
-	o := Object{"name": in.Name, "cidr": in.CIDR, "region": in.Region, "enable_dns": true, "is_default": false,
+	o := Object{"name": in.Name, "cidr": in.CIDR, "region": in.Region, "enable_dns": true, "is_default": false, "firewall_two_chain": false,
 		"resource_group_id": optional(in.ResourceGroupID), "status": "pending", "left": s.looks, "fails": s.fails}
 	id := s.put("vpc", o)
 	s.put("router", Object{"vpc_id": id, "name": in.Name + "-router", "role": "sdn"})
-	s.put("table", Object{"vpc_id": id, "name": in.Name + "-main", "is_main": true})
+	s.newTable(o, in.Name+"-main", true)
 	g := s.put("group", Object{"vpc_id": id, "name": in.Name + "-default", "description": "Default security group", "is_default": true})
 	s.put("rule", rule(g, "outbound", "all", "0.0.0.0/0", "Allow all outbound traffic"))
 	return answer{status: 201, data: Object{"network": public(o), "subnets": []any{}}}
@@ -556,7 +586,8 @@ func (s *Server) updateVPC(id string, body []byte) answer {
 
 func (s *Server) vpcImpact(id string) Object {
 	removed := Object{}
-	for kind, name := range map[string]string{"subnet": "subnets", "group": "security_groups", "table": "route_tables", "router": "routers"} {
+	for kind, name := range map[string]string{"subnet": "subnets", "group": "security_groups", "table": "route_tables", "router": "routers",
+		"acl": "network_acls", "nat": "nat_gateways", "vpngateway": "vpn_gateways"} {
 		if rows := s.named(kind, "vpc_id", id); len(rows) > 0 {
 			removed[name] = rows
 		}
@@ -785,6 +816,9 @@ func (s *Server) saveRule(group, id string, body []byte) answer {
 		}
 		peer["security_group_id"] = in.Peer.Group
 	case "ip_set":
+		if s.objects["ipset"][in.Peer.IPSet] == nil && in.Peer.IPSet != ManagedIPSetID {
+			return bad("ip set not found")
+		}
 		peer["ip_set_id"] = in.Peer.IPSet
 	default:
 		return bad("peer.type is required")

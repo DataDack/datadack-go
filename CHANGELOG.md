@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 - 2026-12-30
+
+- `NATGateways`, `RouteTables` and `VPNs` with their users, connections and
+  customer gateways.
+- `NetworkACLs`, `IPSets`, `NetworkInterfaces` and `Peerings`.
+- `datadacktest` has all of these.
+
 ## 0.2.1 - 2026-12-30
 
 - `datadacktest`: a launch template without a boot disk size gets 10 GB, as the
