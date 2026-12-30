@@ -161,10 +161,8 @@ func (s *VPCs) builtIn(ctx context.Context, item Content) (bool, error) {
 		g, err := s.c.SecurityGroups.Get(ctx, item.ID)
 		return err == nil && g.IsDefault, err
 	case "route_tables":
-		t, err := call[struct {
-			IsMain bool `json:"is_main"`
-		}](ctx, s.c, http.MethodGet, "/api/v1/vpc/routers/tables/"+url.PathEscape(item.ID), nil)
-		return t.IsMain, err
+		t, err := s.c.RouteTables.Get(ctx, item.ID)
+		return err == nil && t.IsMain, err
 	}
 	return false, nil
 }

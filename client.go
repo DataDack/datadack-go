@@ -98,6 +98,12 @@ type Client struct {
 	NetworkInterfaces *NetworkInterfaces
 	// Peerings manages connections between VPCs.
 	Peerings *Peerings
+	// NATGateways manages the way out for private subnets.
+	NATGateways *NATGateways
+	// RouteTables manages where the traffic of subnets goes.
+	RouteTables *RouteTables
+	// VPNs manages VPN gateways and what connects to them.
+	VPNs *VPNs
 
 	cfg       Config
 	endpoint  string
@@ -141,6 +147,7 @@ func New(cfg Config) (*Client, error) {
 	c.SSHKeys, c.StaticIPs, c.Disks, c.VMs, c.Catalog = &SSHKeys{c}, &StaticIPs{c}, &Disks{c}, &VMs{c}, &Catalog{c: c}
 	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
 	c.NetworkACLs, c.IPSets, c.NetworkInterfaces, c.Peerings = &NetworkACLs{c}, &IPSets{c}, &NetworkInterfaces{c}, &Peerings{c}
+	c.NATGateways, c.RouteTables, c.VPNs = &NATGateways{c}, &RouteTables{c}, &VPNs{c}
 	return c, nil
 }
 
