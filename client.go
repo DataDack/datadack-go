@@ -90,6 +90,14 @@ type Client struct {
 	LoadBalancers *LoadBalancers
 	// TargetGroups manages what load balancers send traffic to.
 	TargetGroups *TargetGroups
+	// NetworkACLs manages firewalls for whole subnets.
+	NetworkACLs *NetworkACLs
+	// IPSets manages lists of networks for security group rules.
+	IPSets *IPSets
+	// NetworkInterfaces manages network interfaces that can move between VMs.
+	NetworkInterfaces *NetworkInterfaces
+	// Peerings manages connections between VPCs.
+	Peerings *Peerings
 
 	cfg       Config
 	endpoint  string
@@ -132,6 +140,7 @@ func New(cfg Config) (*Client, error) {
 	c.Zones, c.VPCs, c.Subnets, c.SecurityGroups = &Zones{c: c}, &VPCs{c}, &Subnets{c}, &SecurityGroups{c}
 	c.SSHKeys, c.StaticIPs, c.Disks, c.VMs, c.Catalog = &SSHKeys{c}, &StaticIPs{c}, &Disks{c}, &VMs{c}, &Catalog{c: c}
 	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
+	c.NetworkACLs, c.IPSets, c.NetworkInterfaces, c.Peerings = &NetworkACLs{c}, &IPSets{c}, &NetworkInterfaces{c}, &Peerings{c}
 	return c, nil
 }
 

@@ -83,7 +83,8 @@ func New(t testing.TB) *Server {
 		accounts: []Object{{"id": AccountID, "name": "Test"}},
 		objects: map[string]map[string]Object{"vpc": {}, "subnet": {}, "group": {}, "rule": {}, "table": {}, "router": {},
 			"vm": {}, "key": {}, "ip": {}, "disk": {}, "snapshot": {},
-			"template": {}, "asg": {}, "policy": {}, "schedule": {}, "refresh": {}, "lb": {}, "listener": {}, "lbrule": {}, "tg": {}, "target": {}}}
+			"template": {}, "asg": {}, "policy": {}, "schedule": {}, "refresh": {}, "lb": {}, "listener": {}, "lbrule": {}, "tg": {}, "target": {},
+			"acl": {}, "aclrule": {}, "aclsubnet": {}, "ipset": {}, "ipentry": {}, "eni": {}, "peering": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
 	s.URL = h.URL
@@ -144,7 +145,8 @@ func (s *Server) Requests() []string {
 // All returns copies of the stored resources of a kind: vpc, subnet, group,
 // rule, table, router, vm, key, ip, disk or snapshot; template (one for each
 // version), asg, policy, schedule or refresh of auto scaling; lb, listener,
-// lbrule, tg or target of load balancers. Boot disks are disks with "is_boot",
+// lbrule, tg or target of load balancers; acl, aclrule or aclsubnet of network
+// ACLs; ipset, ipentry, eni (a network interface) or peering. Boot disks are disks with "is_boot",
 // and the VMs of an auto scaling group have its "asg_id".
 func (s *Server) All(kind string) []Object {
 	s.mu.Lock()
@@ -377,7 +379,7 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		delete(s.objects["rule"], seg[4])
 		return ok(nil)
 	}
-	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers} {
+	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers, s.networking} {
 		if a := routes(r, seg, is, body); a != nil {
 			return *a
 		}
@@ -463,7 +465,19 @@ func (s *Server) readNetwork(kind, name, id string) answer {
 			o["status"], o["provision_error"] = "failed", why
 		}
 	case "deleting":
+		for _, n := range s.rows("eni", "subnet_id", id) {
+			delete(s.objects["eni"], n["id"].(string))
+		}
+		for _, a := range s.rows("aclsubnet", "subnet_id", id) {
+			delete(s.objects["aclsubnet"], a["id"].(string))
+		}
 		if kind == "vpc" {
+			for _, a := range s.rows("acl", "vpc_id", id) {
+				s.dropACL(a["id"].(string))
+			}
+			for _, p := range append(s.rows("peering", "requester_vpc_id", id), s.rows("peering", "accepter_vpc_id", id)...) {
+				delete(s.objects["peering"], p["id"].(string))
+			}
 			for _, k := range []string{"subnet", "group", "table", "router"} {
 				for _, c := range s.named(k, "vpc_id", id) {
 					for _, r := range s.rules(c["id"].(string)) {
@@ -509,7 +523,7 @@ func (s *Server) createVPC(body []byte) answer {
 	if in.Name == "" {
 		in.Name = fmt.Sprintf("vpc-%d", s.n+1)
 	}
-	o := Object{"name": in.Name, "cidr": in.CIDR, "region": in.Region, "enable_dns": true, "is_default": false,
+	o := Object{"name": in.Name, "cidr": in.CIDR, "region": in.Region, "enable_dns": true, "is_default": false, "firewall_two_chain": false,
 		"resource_group_id": optional(in.ResourceGroupID), "status": "pending", "left": s.looks, "fails": s.fails}
 	id := s.put("vpc", o)
 	s.put("router", Object{"vpc_id": id, "name": in.Name + "-router", "role": "sdn"})
@@ -785,6 +799,9 @@ func (s *Server) saveRule(group, id string, body []byte) answer {
 		}
 		peer["security_group_id"] = in.Peer.Group
 	case "ip_set":
+		if s.objects["ipset"][in.Peer.IPSet] == nil && in.Peer.IPSet != ManagedIPSetID {
+			return bad("ip set not found")
+		}
 		peer["ip_set_id"] = in.Peer.IPSet
 	default:
 		return bad("peer.type is required")

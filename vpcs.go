@@ -2,6 +2,7 @@ package datadack
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -18,6 +19,7 @@ type VPC struct {
 	CIDR            string `json:"cidr"`
 	Region          string `json:"region"`
 	EnableDNS       bool   `json:"enable_dns"`
+	NetworkACLs     bool   `json:"firewall_two_chain"` // see SetNetworkACLs
 	IsDefault       bool   `json:"is_default"`
 	ResourceGroupID string `json:"resource_group_id"`
 	Status          string `json:"status"`
@@ -165,4 +167,12 @@ func (s *VPCs) builtIn(ctx context.Context, item Content) (bool, error) {
 		return t.IsMain, err
 	}
 	return false, nil
+}
+
+// SetNetworkACLs turns network ACLs on or off for a VPC. Security groups are
+// then checked at each VM only, so the API refuses to turn it on while a VM of
+// the VPC has no security group.
+func (s *VPCs) SetNetworkACLs(ctx context.Context, id string, on bool) error {
+	_, err := call[json.RawMessage](ctx, s.c, http.MethodPut, vpcPath+"/"+url.PathEscape(id)+"/two-chain", map[string]bool{"enabled": on})
+	return err
 }
