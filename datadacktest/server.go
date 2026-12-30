@@ -75,6 +75,12 @@ type answer struct {
 	pages   int
 }
 
+// The one member that the account has at first.
+const (
+	UserID    = "0a000000-0000-7000-8000-000000000001"
+	UserEmail = "asha@example.com"
+)
+
 // New starts a fake that ends with the test. A request the real API would not
 // take in this form fails the test.
 func New(t testing.TB) *Server {
@@ -86,7 +92,8 @@ func New(t testing.TB) *Server {
 			"template": {}, "asg": {}, "policy": {}, "schedule": {}, "refresh": {}, "lb": {}, "listener": {}, "lbrule": {}, "tg": {}, "target": {},
 			"acl": {}, "aclrule": {}, "aclsubnet": {}, "ipset": {}, "ipentry": {}, "eni": {}, "peering": {},
 			"route": {}, "routesubnet": {}, "nat": {}, "vpngateway": {}, "vpnuser": {}, "customergateway": {}, "vpnconnection": {},
-			"snapschedule": {}, "vmschedule": {}, "domain": {}}}
+			"snapschedule": {}, "vmschedule": {}, "domain": {},
+			"user": {UserID: {"id": UserID, "name": "Asha", "email": UserEmail, "is_active": true}}, "iampolicy": {}, "role": {}, "iamgroup": {}, "groupuser": {}, "userrole": {}, "attachment": {}, "accesskey": {}, "alarm": {}, "channel": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
 	s.URL = h.URL
@@ -385,7 +392,7 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		delete(s.objects["rule"], seg[4])
 		return ok(nil)
 	}
-	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers, s.networking, s.routing, s.vpns, s.domains} {
+	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers, s.networking, s.routing, s.vpns, s.domains, s.iam, s.alerts} {
 		if a := routes(r, seg, is, body); a != nil {
 			return *a
 		}
