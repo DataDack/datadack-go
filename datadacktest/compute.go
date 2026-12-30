@@ -145,8 +145,8 @@ func (s *Server) compute(r *http.Request, seg []string, is func(method, pattern 
 		}
 		return do(ok(rows))
 
-	case is("GET", "compute/snapshots"):
-		return do(s.list(r, "snapshot"))
+	case len(seg) > 1 && seg[1] == "snapshots":
+		return s.snapshots(r, seg, is, body)
 
 	case is("GET", machine):
 		return do(s.list(r, "vm"))
@@ -585,6 +585,9 @@ func (s *Server) readVM(o Object) answer {
 			if d["instance_id"] == id {
 				delete(s.objects["snapshot"], snapshot)
 			}
+		}
+		for _, o := range s.rows("vmschedule", "instance_id", id) {
+			delete(s.objects["vmschedule"], o["id"].(string))
 		}
 		for _, ip := range s.objects["ip"] {
 			if ip["association_id"] == id {
