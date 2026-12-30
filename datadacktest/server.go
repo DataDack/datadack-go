@@ -95,6 +95,7 @@ func New(t testing.TB) *Server {
 			"snapschedule": {}, "vmschedule": {}, "domain": {},
 			"function": {}, "functionurl": {}, "functionschedule": {},
 			"api": {}, "apiintegration": {}, "apiroute": {}, "apiauthorizer": {}, "apistage": {}, "apideployment": {}, "apikey": {}, "apiplan": {},
+			"app": {}, "apphostname": {}, "certificate": {},
 			"user": {UserID: {"id": UserID, "name": "Asha", "email": UserEmail, "is_active": true}}, "iampolicy": {}, "role": {}, "iamgroup": {}, "groupuser": {}, "userrole": {}, "attachment": {}, "accesskey": {}, "alarm": {}, "channel": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
@@ -162,7 +163,7 @@ func (s *Server) Requests() []string {
 // vpnuser, customergateway or vpnconnection; snapschedule (a snapshot
 // schedule), vmschedule (a VM's one) or domain; function, functionurl or
 // functionschedule; api, apiintegration, apiroute, apiauthorizer, apistage,
-// apideployment, apikey or apiplan. Boot disks are disks with
+// apideployment, apikey or apiplan; app, apphostname or certificate. Boot disks are disks with
 // "is_boot", and the VMs of an auto scaling group have its "asg_id".
 func (s *Server) All(kind string) []Object {
 	s.mu.Lock()
@@ -415,7 +416,7 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		delete(s.objects["rule"], seg[4])
 		return ok(nil)
 	}
-	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers, s.networking, s.routing, s.vpns, s.domains, s.iam, s.alerts} {
+	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers, s.networking, s.routing, s.vpns, s.domains, s.iam, s.alerts, s.apps} {
 		if a := routes(r, seg, is, body); a != nil {
 			return *a
 		}
