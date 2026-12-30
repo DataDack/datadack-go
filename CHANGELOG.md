@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 - 2026-12-30
+
+- `Apps`: web apps from GitHub repositories, and hostnames of your own domains
+  for them.
+- `Domains.ImportCertificate` and the other calls for TLS certificates.
+
 ## 0.7.0 - 2026-12-30
 
 - `APIs`: the API gateway, with integrations, routes, authorizers, stages,

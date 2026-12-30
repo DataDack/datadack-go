@@ -71,7 +71,7 @@ func IsNotFound(err error) bool {
 }
 
 // absent is how the API words that something does not exist.
-var absent = []string{"not found", "no such registered domain", "has no snapshot schedule",
+var absent = []string{"not found", "no such registered domain", "no such domain", "has no snapshot schedule",
 	"role not assigned to user", "is not a member of this group", "identifier specified", "invalid stage name specified"}
 
 // IsConflict reports whether the API refused because of the resource's state,

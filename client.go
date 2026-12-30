@@ -23,7 +23,7 @@ import (
 )
 
 // Version of this library, sent in the User-Agent header.
-const Version = "0.7.0"
+const Version = "0.8.0"
 
 // codeInFlight is the server's refusal of a key whose first request has not
 // finished: the one conflict worth repeating.
@@ -117,6 +117,8 @@ type Client struct {
 	Functions *Functions
 	// APIs manages the API gateway.
 	APIs *APIs
+	// Apps manages web apps from GitHub, and their hostnames.
+	Apps *Apps
 
 	cfg       Config
 	endpoint  string
@@ -161,7 +163,7 @@ func New(cfg Config) (*Client, error) {
 	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
 	c.NetworkACLs, c.IPSets, c.NetworkInterfaces, c.Peerings = &NetworkACLs{c}, &IPSets{c}, &NetworkInterfaces{c}, &Peerings{c}
 	c.NATGateways, c.RouteTables, c.VPNs = &NATGateways{c}, &RouteTables{c}, &VPNs{c}
-	c.Snapshots, c.Domains, c.IAM, c.Alerts, c.Functions, c.APIs = &Snapshots{c}, &Domains{c}, &IAM{c}, &Alerts{c}, &Functions{c}, &APIs{c}
+	c.Snapshots, c.Domains, c.IAM, c.Alerts, c.Functions, c.APIs, c.Apps = &Snapshots{c}, &Domains{c}, &IAM{c}, &Alerts{c}, &Functions{c}, &APIs{c}, &Apps{c}
 	return c, nil
 }
 
