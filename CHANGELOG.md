@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-30
+
+- `IAM`: users, groups, roles, policies and access keys. What is created there is
+  sent once, because the API does not recognise a repeated request.
+- `Alerts`: alarms and the channels they are sent to.
+
 ## 0.4.0 - 2026-12-30
 
 - `Snapshots` of VMs with their schedules, and `Domains`.

@@ -22,7 +22,7 @@ import (
 )
 
 // Version of this library, sent in the User-Agent header.
-const Version = "0.4.0"
+const Version = "0.5.0"
 
 // codeInFlight is the server's refusal of a key whose first request has not
 // finished: the one conflict worth repeating.
@@ -108,6 +108,10 @@ type Client struct {
 	Snapshots *Snapshots
 	// Domains manages the domains that an account owns.
 	Domains *Domains
+	// IAM manages users' groups, roles, policies and access keys.
+	IAM *IAM
+	// Alerts manages alarms and the channels they are sent to.
+	Alerts *Alerts
 
 	cfg       Config
 	endpoint  string
@@ -152,7 +156,7 @@ func New(cfg Config) (*Client, error) {
 	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
 	c.NetworkACLs, c.IPSets, c.NetworkInterfaces, c.Peerings = &NetworkACLs{c}, &IPSets{c}, &NetworkInterfaces{c}, &Peerings{c}
 	c.NATGateways, c.RouteTables, c.VPNs = &NATGateways{c}, &RouteTables{c}, &VPNs{c}
-	c.Snapshots, c.Domains = &Snapshots{c}, &Domains{c}
+	c.Snapshots, c.Domains, c.IAM, c.Alerts = &Snapshots{c}, &Domains{c}, &IAM{c}, &Alerts{c}
 	return c, nil
 }
 
@@ -354,11 +358,20 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 
 // call sends a request in the client's account and decodes the answer's data.
 func call[T any](ctx context.Context, c *Client, method, path string, body any) (out T, err error) {
-	r := Request{Method: method, Path: path, Write: method != http.MethodGet}
-	// Every write in this library can be repeated: its creates are on routes
-	// that honour the key, its updates send the wanted values and its deletes
-	// name one resource.
-	r.SafeToRetry = r.Write
+	write := method != http.MethodGet
+	// Its writes can be repeated: the creates are on routes that honour the
+	// key, the updates send the wanted values and the deletes name one resource.
+	return ask[T](ctx, c, Request{Method: method, Path: path, Write: write, SafeToRetry: write}, body)
+}
+
+// once is call for a create on a route that does not honour the key. Repeating
+// it could make a second one, so an answer that is lost is an error. See
+// IsUnsure.
+func once[T any](ctx context.Context, c *Client, path string, body any) (T, error) {
+	return ask[T](ctx, c, Request{Method: http.MethodPost, Path: path, Write: true}, body)
+}
+
+func ask[T any](ctx context.Context, c *Client, r Request, body any) (out T, err error) {
 	if body != nil {
 		if r.Body, err = json.Marshal(body); err != nil {
 			return out, err
@@ -375,13 +388,13 @@ func call[T any](ctx context.Context, c *Client, method, path string, body any) 
 		Data *T `json:"data"`
 	}
 	if err := json.Unmarshal(resp.Raw, &env); err != nil {
-		return out, fmt.Errorf("%s %s: the answer could not be read: %w", method, path, err)
+		return out, fmt.Errorf("%s %s: the answer could not be read: %w", r.Method, r.Path, err)
 	}
 	if env.Data == nil {
 		if _, raw := any(out).(json.RawMessage); raw {
 			return out, nil // the caller expects nothing
 		}
-		return out, fmt.Errorf("%s %s: the answer was empty", method, path)
+		return out, fmt.Errorf("%s %s: the answer was empty", r.Method, r.Path)
 	}
 	return *env.Data, nil
 }
