@@ -22,7 +22,7 @@ import (
 )
 
 // Version of this library, sent in the User-Agent header.
-const Version = "0.3.0"
+const Version = "0.4.0"
 
 // codeInFlight is the server's refusal of a key whose first request has not
 // finished: the one conflict worth repeating.
@@ -104,6 +104,10 @@ type Client struct {
 	RouteTables *RouteTables
 	// VPNs manages VPN gateways and what connects to them.
 	VPNs *VPNs
+	// Snapshots manages snapshots of VMs and their schedules.
+	Snapshots *Snapshots
+	// Domains manages the domains that an account owns.
+	Domains *Domains
 
 	cfg       Config
 	endpoint  string
@@ -148,6 +152,7 @@ func New(cfg Config) (*Client, error) {
 	c.LaunchTemplates, c.AutoScaling, c.LoadBalancers, c.TargetGroups = &LaunchTemplates{c}, &AutoScaling{c}, &LoadBalancers{c}, &TargetGroups{c}
 	c.NetworkACLs, c.IPSets, c.NetworkInterfaces, c.Peerings = &NetworkACLs{c}, &IPSets{c}, &NetworkInterfaces{c}, &Peerings{c}
 	c.NATGateways, c.RouteTables, c.VPNs = &NATGateways{c}, &RouteTables{c}, &VPNs{c}
+	c.Snapshots, c.Domains = &Snapshots{c}, &Domains{c}
 	return c, nil
 }
 

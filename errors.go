@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -62,9 +63,15 @@ func (e *NetworkError) Unwrap() error { return e.Err }
 // would make a caller forget, or create again, something that still exists.
 func IsNotFound(err error) bool {
 	var e *Error
-	return errors.As(err, &e) && e.Status == http.StatusNotFound &&
-		strings.Contains(strings.ToLower(e.Message), "not found")
+	if !errors.As(err, &e) || e.Status != http.StatusNotFound {
+		return false
+	}
+	message := strings.ToLower(e.Message)
+	return slices.ContainsFunc(absent, func(words string) bool { return strings.Contains(message, words) })
 }
+
+// absent is how the API words that something does not exist.
+var absent = []string{"not found", "no such registered domain", "has no snapshot schedule"}
 
 // IsConflict reports whether the API refused because of the resource's state,
 // or because the resource exists already.

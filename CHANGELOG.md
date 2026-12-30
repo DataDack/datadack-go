@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-30
+
+- `Snapshots` of VMs with their schedules, and `Domains`.
+- `IsNotFound` knows how the API words a missing domain or snapshot schedule.
+
 ## 0.3.0 - 2026-12-30
 
 - `NATGateways`, `RouteTables` and `VPNs` with their users, connections and

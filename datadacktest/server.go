@@ -85,7 +85,8 @@ func New(t testing.TB) *Server {
 			"vm": {}, "key": {}, "ip": {}, "disk": {}, "snapshot": {},
 			"template": {}, "asg": {}, "policy": {}, "schedule": {}, "refresh": {}, "lb": {}, "listener": {}, "lbrule": {}, "tg": {}, "target": {},
 			"acl": {}, "aclrule": {}, "aclsubnet": {}, "ipset": {}, "ipentry": {}, "eni": {}, "peering": {},
-			"route": {}, "routesubnet": {}, "nat": {}, "vpngateway": {}, "vpnuser": {}, "customergateway": {}, "vpnconnection": {}}}
+			"route": {}, "routesubnet": {}, "nat": {}, "vpngateway": {}, "vpnuser": {}, "customergateway": {}, "vpnconnection": {},
+			"snapschedule": {}, "vmschedule": {}, "domain": {}}}
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
 	s.URL = h.URL
@@ -149,7 +150,8 @@ func (s *Server) Requests() []string {
 // lbrule, tg or target of load balancers; acl, aclrule or aclsubnet of network
 // ACLs; ipset, ipentry, eni (a network interface) or peering; route (also the
 // local one of every table), routesubnet (a subnet's table), nat, vpngateway,
-// vpnuser, customergateway or vpnconnection. Boot disks are disks with
+// vpnuser, customergateway or vpnconnection; snapschedule (a snapshot
+// schedule), vmschedule (a VM's one) or domain. Boot disks are disks with
 // "is_boot", and the VMs of an auto scaling group have its "asg_id".
 func (s *Server) All(kind string) []Object {
 	s.mu.Lock()
@@ -383,7 +385,7 @@ func (s *Server) route(r *http.Request, body []byte) answer {
 		delete(s.objects["rule"], seg[4])
 		return ok(nil)
 	}
-	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers, s.networking, s.routing, s.vpns} {
+	for _, routes := range []func(*http.Request, []string, func(string, string) bool, []byte) *answer{s.compute, s.autoscaling, s.balancers, s.networking, s.routing, s.vpns, s.domains} {
 		if a := routes(r, seg, is, body); a != nil {
 			return *a
 		}
@@ -407,6 +409,9 @@ func (s *Server) list(r *http.Request, kind string) answer {
 			continue
 		}
 		if vm := q.Get("instance_id"); vm != "" && o["instance_id"] != vm {
+			continue
+		}
+		if schedule := q.Get("schedule_id"); schedule != "" && o["schedule_id"] != schedule {
 			continue
 		}
 		if kind == "group" {
